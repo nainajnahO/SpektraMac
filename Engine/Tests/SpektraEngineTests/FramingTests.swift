@@ -101,4 +101,26 @@ extension PhotoOpeningTests {
         let whole = try await engine.frame(.whole)
         #expect(whole.width == 600 && whole.height == 300)
     }
+
+    /// A photo opened framed is the photo opened and then framed: the same sizes, readings and
+    /// preview, with the size of all of it kept.
+    @Test func engineOpensFramedAsItFramesOnceOpen() async throws {
+        let engine = try Engine()
+        let image = CIImage(cgImage: quadrants).transformed(by: CGAffineTransform(scaleX: 150, y: 150))
+        let framing = Framing(quarterTurns: 1, angle: 3, crop: CGRect(x: 20, y: 40, width: 250, height: 380))
+        _ = try await engine.open(image)
+        let framed = try await engine.frame(framing)
+        let framedPreview = try await engine.render(controls: Controls(), mode: .preview)
+
+        let opened = try await engine.open(image, framed: framing)
+        #expect(opened.width == 250 && opened.height == 380)
+        #expect(opened.wholeWidth == 600 && opened.wholeHeight == 300)
+        #expect(opened.previewWidth == framed.previewWidth && opened.previewHeight == framed.previewHeight)
+        #expect(opened.metering == framed.metering)
+        let openedPreview = try await engine.render(controls: Controls(), mode: .preview)
+        #expect(openedPreview.pixels == framedPreview.pixels)
+        // All of it is still there to frame again.
+        let whole = try await engine.frame(.whole)
+        #expect(whole.width == 600 && whole.height == 300)
+    }
 }

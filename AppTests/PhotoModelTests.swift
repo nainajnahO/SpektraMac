@@ -388,6 +388,182 @@ final class PhotoModelTests {
         }
     }
 
+    // MARK: Several photos
+
+    /// Of the photos opened together, each is gone back to as it was left: its look, its exposure
+    /// and its framing, with nothing to undo. One opened for the first time has the look of the
+    /// photo left, as shot and whole (#355).
+    @Test func photoGoneBackToIsAsItWasLeft() async throws {
+        let model = try await makeModel()
+        let undoManager = UndoManager()
+        undoManager.groupsByEvent = false
+        model.undoManager = undoManager
+        let first = try photo(named: "1.jpg", width: 1200, height: 800)
+        let second = try photo(named: "2.jpg", width: 600, height: 400)
+        model.open([second, first])
+        try await until { !model.isLoading }
+        #expect(model.photos == [first, second] && model.selectedPhoto == first)
+        #expect(model.photo?.name == "1.jpg")
+
+        event(undoManager) {
+            model.exposureEV = 1.5
+            model.controls.grainSize = 0.5
+        }
+        let start = model.log.count
+        event(undoManager) { model.turn(left: 1) }
+        try await until { messages(of: model, since: start).contains { $0.hasPrefix("Turned") } }
+
+        model.step(by: 1)
+        try await until { !model.isLoading }
+        #expect(model.photo?.name == "2.jpg" && model.selectedPhoto == second)
+        #expect(model.controls.grainSize == 0.5 && model.exposureEV == 0)
+        #expect(model.photo?.framing == .whole)
+        #expect(model.photo?.width == 600 && model.photo?.height == 400)
+        #expect(!undoManager.canUndo)
+        // Its own from here on.
+        event(undoManager) { model.controls.grainSize = 0.8 }
+
+        model.step(by: -1)
+        try await until { !model.isLoading }
+        #expect(model.photo?.name == "1.jpg")
+        #expect(model.controls.grainSize == 0.5 && model.exposureEV == 1.5)
+        #expect(model.photo?.framing == Framing(quarterTurns: 1))
+        #expect(model.photo?.width == 800 && model.photo?.height == 1200)
+        #expect(model.photo?.wholeBounds.size == CGSize(width: 1200, height: 800))
+        #expect(!undoManager.canUndo)
+        #expect(messages(of: model, since: start).contains("Opened 1.jpg (800 × 1200)"))
+
+        model.step(by: 1)
+        try await until { !model.isLoading }
+        #expect(model.controls.grainSize == 0.8 && model.exposureEV == 0)
+    }
+
+    /// A folder opens as the images directly in it, sorted by name as Finder sorts them: not its
+    /// other files, nor what its folders hold (#355).
+    @Test func folderOpensAsItsPhotosByName() async throws {
+        let model = try await makeModel()
+        let roll = folder.appending(path: "Roll")
+        try FileManager.default.createDirectory(at: roll.appending(path: "More"), withIntermediateDirectories: true)
+        for name in ["10.jpg", "2.jpg", "9.jpg", "More/1.jpg"] {
+            _ = try photo(named: "Roll/\(name)", width: 300, height: 200)
+        }
+        try Data("Notes".utf8).write(to: roll.appending(path: "Notes.txt"))
+        model.open(roll)
+        try await until { !model.isLoading }
+        #expect(model.photos.map(\.lastPathComponent) == ["2.jpg", "9.jpg", "10.jpg"])
+        #expect(model.photo?.name == "2.jpg")
+        #expect(model.log.contains { $0.message == "Found 3 photos" })
+        #expect(model.canStep(by: 1) && !model.canStep(by: -1))
+    }
+
+    /// Photos opened take the place of those open, unless there are none to open: a folder with no
+    /// photo in it says so in an alert, and those open stay (#355).
+    @Test func openReplacesThePhotosUnlessItFindsNone() async throws {
+        let model = try await makeModel()
+        let first = try photo(named: "1.jpg", width: 300, height: 200)
+        let second = try photo(named: "2.jpg", width: 300, height: 200)
+        let third = try photo(named: "3.jpg", width: 300, height: 200)
+        model.open([first, second])
+        try await until { !model.isLoading }
+
+        let empty = folder.appending(path: "Empty")
+        try FileManager.default.createDirectory(at: empty, withIntermediateDirectories: true)
+        try Data("Notes".utf8).write(to: empty.appending(path: "Notes.txt"))
+        model.open(empty)
+        try await until { !model.isLoading }
+        #expect(model.failure?.title == "Couldn't open “Empty”.")
+        #expect(model.failure?.message == "There are no photos directly in it.")
+        #expect(model.photos == [first, second] && model.photo?.name == "1.jpg")
+        #expect(model.canStep(by: 1))
+
+        model.open(third)
+        try await until { !model.isLoading }
+        #expect(model.photos == [third] && model.photo?.name == "3.jpg")
+        #expect(!model.canChoosePhoto && !model.canStep(by: -1))
+    }
+
+    /// Finder hands the photos chosen together over in two calls, a moment apart: they open
+    /// together. Photos handed over later take their place (#355).
+    @Test func photosHandedOverTogetherOpenTogether() async throws {
+        let model = try await makeModel()
+        let first = try photo(named: "1.jpg", width: 300, height: 200)
+        let second = try photo(named: "2.jpg", width: 300, height: 200)
+        let third = try photo(named: "3.jpg", width: 300, height: 200)
+        model.receive([second, third])
+        model.receive([first])
+        try await until { !model.isLoading }
+        #expect(model.photos == [first, second, third] && model.photo?.name == "1.jpg")
+
+        try await Task.sleep(for: .seconds(1))
+        model.receive([third])
+        try await until { !model.isLoading }
+        #expect(model.photos == [third] && model.photo?.name == "3.jpg")
+    }
+
+    /// Photos stepped through faster than they open, the last one asked for shows, as itself: a
+    /// photo turned and passed on the way stays turned, and the one arrived at isn't (#355).
+    @Test func photosSteppedThroughQuicklyKeepTheirOwnFraming() async throws {
+        let model = try await makeModel()
+        let first = try photo(named: "1.jpg", width: 3000, height: 2000)
+        let second = try photo(named: "2.jpg", width: 3000, height: 2000)
+        let third = try photo(named: "3.jpg", width: 3000, height: 2000)
+        model.open([first, second, third])
+        try await until { !model.isLoading }
+        let start = model.log.count
+        model.turn(left: 1)
+        try await until { messages(of: model, since: start).contains { $0.hasPrefix("Turned") } }
+
+        model.step(by: 1)
+        // Long enough for the second to reach the engine, as with an arrow key held down, not for
+        // it to have opened: the first, asked for next, waits behind it.
+        try await Task.sleep(for: .milliseconds(50) * Self.slowdown)
+        model.step(by: -1)
+        model.choose(third)
+        #expect(model.selectedPhoto == third)
+        try await until { !model.isLoading }
+        #expect(model.photo?.name == "3.jpg" && model.photo?.framing == .whole)
+        #expect(model.photo?.width == 3000 && model.photo?.height == 2000)
+
+        model.choose(first)
+        try await until { !model.isLoading }
+        #expect(model.photo?.framing == Framing(quarterTurns: 1))
+        #expect(model.photo?.width == 2000 && model.photo?.height == 3000)
+    }
+
+    /// In crop mode there's no going to another photo, which would end it with the crop dropped
+    /// (#355).
+    @Test func cropModeKeepsThePhoto() async throws {
+        let model = try await makeModel()
+        let first = try photo(named: "1.jpg", width: 300, height: 200)
+        let second = try photo(named: "2.jpg", width: 300, height: 200)
+        model.open([first, second])
+        try await until { model.canCrop }
+        model.beginCropping()
+        #expect(model.isCropping && !model.canChoosePhoto && !model.canStep(by: 1))
+        model.step(by: 1)
+        model.choose(second)
+        #expect(model.isCropping && model.selectedPhoto == first && !model.isLoading)
+        model.cancelCropping()
+        #expect(model.canStep(by: 1))
+    }
+
+    /// The strip's thumbnail of a photo is made once and kept; where none can be made, the Log
+    /// says so (#355).
+    @Test func thumbnailIsMadeOnceAndKept() async throws {
+        let model = try await makeModel()
+        let url = try photo(named: "1.jpg", width: 1200, height: 800)
+        #expect(model.keptThumbnail(of: url) == nil)
+        let thumbnail = try #require(await model.thumbnail(of: url, side: 90, scale: 2))
+        // No larger than asked for: 90 points at 2 pixels a point.
+        #expect((90...180).contains(max(thumbnail.width, thumbnail.height)), "\(thumbnail.width) × \(thumbnail.height)")
+        #expect(model.keptThumbnail(of: url) === thumbnail)
+        #expect(await model.thumbnail(of: url, side: 90, scale: 2) === thumbnail)
+
+        let missing = folder.appending(path: "Missing.jpg")
+        #expect(await model.thumbnail(of: missing, side: 90, scale: 2) == nil)
+        #expect(model.log.contains { $0.message.hasPrefix("⚠️ No thumbnail of Missing.jpg") })
+    }
+
     // MARK: Black-and-white film
 
     /// Choosing Double-X prints it on the black-and-white print film, each at its standard

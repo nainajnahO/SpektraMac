@@ -110,6 +110,7 @@ struct ViewCommands: Commands {
     @FocusedValue(\.settingsCategory) private var category
     @FocusedValue(\.showsSettings) private var showsSettings
     @FocusedValue(\.canvasZoom) private var canvasZoom
+    @FocusedValue(\.showsThumbnails) private var showsThumbnails
 
     var body: some Commands {
         CommandGroup(before: .toolbar) {
@@ -151,6 +152,26 @@ struct ViewCommands: Commands {
                 .keyboardShortcut("m", modifiers: [])
                 .disabled(model.original == nil || model.isCropping)
             Divider()
+            // Through the photos opened together, as ← and → on the canvas. With ⌘: unmodified,
+            // the arrows would be taken from the sliders and the fields.
+            Button("Previous Photo") { model.step(by: -1) }
+                .keyboardShortcut("[")
+                .disabled(!model.canStep(by: -1))
+            Button("Next Photo") { model.step(by: 1) }
+                .keyboardShortcut("]")
+                .disabled(!model.canStep(by: 1))
+            // The toolbar's strip of them, while there are photos for it: the one way to hide it.
+            Toggle("Show Thumbnails", isOn: Binding { showsThumbnails?.wrappedValue == true } set: {
+                showsThumbnails?.wrappedValue = $0
+            })
+                .disabled(showsThumbnails == nil)
+            // The order of the photos opened together, under Finder's names for its own: which of
+            // them a folder has there, an app isn't told.
+            Picker("Sort By", selection: Binding { model.photoOrder } set: { model.sortPhotos(by: $0) }) {
+                ForEach(PhotoOrder.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            }
+                .disabled(!model.canSortPhotos)
+            Divider()
         }
     }
 }
@@ -160,12 +181,12 @@ struct ViewCommands: Commands {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Launched by the UI tests (`-UITesting YES`), the app starts from the film's defaults, in
     /// settings of its own emptied at each launch, with its windows at their default size, and
-    /// leaves its photos out of Open Recent: the test build shares the installed app's container,
-    /// and a run leaves its settings as they were (#337).
+    /// leaves its photos out of Open Recent and their edits unkept: the test build shares the
+    /// installed app's container, and a run leaves its settings as they were (#337).
     static let isUITesting = UserDefaults.standard.bool(forKey: "UITesting")
 
     let model: PhotoModel = {
-        guard AppDelegate.isUITesting else { return PhotoModel() }
+        guard AppDelegate.isUITesting else { return PhotoModel(editsFile: PhotoModel.editsFile) }
         // Nil only for the app's own domain or the global one.
         let defaults = UserDefaults(suiteName: "UITesting")!
         defaults.removePersistentDomain(forName: "UITesting")
@@ -180,6 +201,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case "dark": NSApp.appearance = NSAppearance(named: .darkAqua)
         default: break
         }
+        model.makeHomeFolder()
+    }
+
+    /// Photos sent by Finder's Open With and the Dock icon (the app's document types). Not
+    /// SwiftUI's `onOpenURL` on the window, which gets only the first of several sent together
+    /// (macOS 27.2).
+    func application(_ application: NSApplication, open urls: [URL]) {
+        model.receive(urls)
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
@@ -194,5 +223,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         model.storeSettings()
+        model.keepEdit()
     }
 }

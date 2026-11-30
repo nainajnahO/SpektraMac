@@ -9,11 +9,11 @@ import XCTest
 /// (CONTRIBUTING.md) and take over the screen while they run.
 ///
 /// Each test starts the app from the film's defaults, in settings of its own (`-UITesting`), and
-/// opens a photo of its own as Finder's Open With does: the installed app's settings and Open Recent
+/// opens photos of its own as Finder's Open With does: the installed app's settings and Open Recent
 /// stay as they were (#337).
 final class SpektraMacUITests: XCTestCase {
     private var app: XCUIApplication!
-    /// The test's photo, removed after.
+    /// The test's photos, removed after.
     private var folder: URL!
 
     // MARK: Reset arrows
@@ -183,6 +183,67 @@ final class SpektraMacUITests: XCTestCase {
         XCTAssert(bubble.waitForNonExistence(timeout: 5), "the bubble with the pointer on the frames")
     }
 
+    // MARK: Several photos
+
+    /// Photos opened together have a strip of thumbnails over the foot of the photo, a slider named Photos to
+    /// accessibility: View › Next Photo and → on the photo go to the next, a click on a thumbnail
+    /// opens its photo, and the chevron over the strip hides it, as View › Show Thumbnails shows it
+    /// again. Under the pointer the thumbnails grow up over the foot of the canvas. Crop mode has
+    /// no strip, and neither has a photo opened alone (#355).
+    @MainActor func testPhotosOpenedTogetherHaveAStrip() throws {
+        do {
+            try launch(photos: 3)
+            defer { quit() }
+            waitForRender()
+            let window = app.windows["main"]
+            let strip = window.sliders["Photos"]
+            XCTAssert(strip.waitForExistence(timeout: 10), "the strip with three photos")
+            // Its value is the open photo's place among them.
+            XCTAssertNotNil(value(of: strip) { $0 == 1 }, "the first photo open, at \(strip.value ?? "none")")
+
+            // From the View menu, not by ⌘] and ⌘[: macOS gives the brackets other keys on a
+            // keyboard that has none of its own, such as a Swedish one.
+            chooseFromViewMenu("Next Photo")
+            XCTAssert(shows("UI Test Photo 2.jpg"), "View › Next Photo goes to the second photo")
+            app.typeKey(.rightArrow, modifierFlags: [])
+            XCTAssert(shows("UI Test Photo 3.jpg"), "→ on the photo goes to the third")
+            app.typeKey(.rightArrow, modifierFlags: [])
+            chooseFromViewMenu("Previous Photo")
+            XCTAssert(shows("UI Test Photo 2.jpg"), "View › Previous Photo goes back to the second: → stopped at the last")
+            waitForRender()
+
+            // The thumbnails are 36 points wide, 4 apart, in the middle of the strip: the first is
+            // 40 points left of the second. Over the strip, as high again as it is, there's the
+            // foot of the canvas, and with the pointer on a thumbnail, the top of that one, grown.
+            let first = strip.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).withOffset(CGVector(dx: -40, dy: 0))
+            let overTheStrip = strip.frame.offsetBy(dx: 0, dy: -strip.frame.height)
+            let alone = try pixels(of: window, in: overTheStrip)
+            first.hover()
+            Thread.sleep(forTimeInterval: 1)
+            XCTAssertNotEqual(try pixels(of: window, in: overTheStrip), alone, "the thumbnails grow under the pointer")
+            first.click()
+            XCTAssert(shows("UI Test Photo 1.jpg"), "a click on the first thumbnail opens its photo")
+            XCTAssertNotNil(value(of: strip) { $0 == 1 }, "the first photo open again, at \(strip.value ?? "none")")
+
+            window.buttons["Hide Thumbnails"].click()
+            XCTAssert(strip.waitForNonExistence(timeout: 5), "the chevron hides the strip")
+            XCTAssert(window.buttons["Show Thumbnails"].exists, "the chevron stays, to show it again")
+            chooseFromViewMenu("Next Photo")
+            XCTAssert(shows("UI Test Photo 2.jpg"), "View › Next Photo with the strip hidden")
+            chooseFromViewMenu("Show Thumbnails")
+            XCTAssert(strip.waitForExistence(timeout: 5), "View › Show Thumbnails shows the strip")
+
+            waitForRender()
+            app.typeKey("k", modifierFlags: .command)
+            XCTAssert(strip.waitForNonExistence(timeout: 10), "no strip in crop mode")
+            XCTAssertFalse(window.buttons["Hide Thumbnails"].exists, "no chevron in crop mode")
+        }
+        try launch()
+        defer { quit() }
+        XCTAssertFalse(app.windows["main"].sliders["Photos"].exists, "no strip with one photo")
+        XCTAssertFalse(app.windows["main"].buttons["Hide Thumbnails"].exists, "no chevron with one photo")
+    }
+
     // MARK: Undo
 
     /// Edit › Undo names the change, and is greyed out once there's nothing left to undo.
@@ -300,7 +361,8 @@ final class SpektraMacUITests: XCTestCase {
 
     /// The audit with the app in `appearance` (`-UITestAppearance`).
     @MainActor private func auditApp(in appearance: String) throws {
-        try launch(appearance: appearance)
+        // Three photos, for the strip of thumbnails over the photo.
+        try launch(appearance: appearance, photos: 3)
         defer { quit() }
         waitForRender()
         var findings: [String] = []
@@ -343,8 +405,9 @@ final class SpektraMacUITests: XCTestCase {
     /// The settings tabs, in order: ⌥⌘1, ⌥⌘2 and ⌥⌘3 show them.
     private enum Tab: Int, CaseIterable { case camera = 1, film, print }
 
-    /// Launches the app, in `appearance` if given, and opens a photo in it.
-    @MainActor private func launch(appearance: String? = nil) throws {
+    /// Launches the app, in `appearance` if given, and opens `photos` photos in it together: the
+    /// first of them shows.
+    @MainActor private func launch(appearance: String? = nil, photos: Int = 1) throws {
         continueAfterFailure = true
         folder = URL.temporaryDirectory.appending(path: "SpektraMacUITests-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -354,22 +417,32 @@ final class SpektraMacUITests: XCTestCase {
         app.launchArguments = ["-ApplePersistenceIgnoreState", "YES", "-UITesting", "YES"]
             + (appearance.map { ["-UITestAppearance", $0] } ?? [])
         app.launch()
-        let photo = try writePhoto(named: "UI Test Photo.jpg")
+        let written = try (1...photos).map { try writePhoto(named: "UI Test Photo \($0).jpg") }
         let built = Bundle.main.bundleURL.deletingLastPathComponent().appending(path: "SpektraMac.app")
-        let opened = expectation(description: "Opened the photo")
-        NSWorkspace.shared.open([photo], withApplicationAt: built, configuration: NSWorkspace.OpenConfiguration()) { _, error in
+        let opened = expectation(description: "Opened the photos")
+        NSWorkspace.shared.open(written, withApplicationAt: built, configuration: NSWorkspace.OpenConfiguration()) { _, error in
             XCTAssertNil(error)
             opened.fulfill()
         }
         wait(for: [opened], timeout: 30)
         app.activate()
-        // The window's title is the photo's name once it's open.
-        let window = app.windows.matching(NSPredicate(format: "identifier == 'main' AND title BEGINSWITH %@",
-                                                      photo.lastPathComponent)).firstMatch
-        XCTAssert(window.waitForExistence(timeout: 30), "the photo's window")
+        XCTAssert(shows("UI Test Photo 1.jpg", within: 30), "the photo's window")
         // Opened for the first time after launch, the Edit menu shows every item enabled and Undo
         // unnamed, before macOS has updated it for the window: once, so the tests read it as updated.
         _ = undoItem()
+    }
+
+    /// Chooses `item` from the View menu.
+    @MainActor private func chooseFromViewMenu(_ item: String) {
+        app.menuBarItems["View"].click()
+        app.menuBarItems["View"].menuItems[item].click()
+    }
+
+    /// Whether the window shows the photo named `name` within `seconds`: its title is the photo's
+    /// name once it's open.
+    @MainActor private func shows(_ name: String, within seconds: TimeInterval = 10) -> Bool {
+        app.windows.matching(NSPredicate(format: "identifier == 'main' AND title BEGINSWITH %@", name)).firstMatch
+            .waitForExistence(timeout: seconds)
     }
 
     /// Quits the app, which keeps its settings apart from the installed app's (`-UITesting`).
@@ -476,6 +549,16 @@ final class SpektraMacUITests: XCTestCase {
         // A value slider under Options, or a thumbnail strip: adjust(toNormalizedSliderPosition:)
         // drags either from its value to there (#317, #339).
         slider.adjust(toNormalizedSliderPosition: 0.85)
+    }
+
+    /// How the part of `window` at `frame`, in the screen's points, looks: a PNG of it.
+    @MainActor private func pixels(of window: XCUIElement, in frame: CGRect) throws -> Data {
+        let image = try XCTUnwrap(window.screenshot().image.cgImage(forProposedRect: nil, context: nil, hints: nil))
+        let scale = CGFloat(image.width) / window.frame.width
+        let part = frame.offsetBy(dx: -window.frame.minX, dy: -window.frame.minY)
+            .applying(CGAffineTransform(scaleX: scale, y: scale)).integral
+        let cropped = try XCTUnwrap(image.cropping(to: part))
+        return try XCTUnwrap(NSBitmapImageRep(cgImage: cropped).representation(using: .png, properties: [:]))
     }
 
     /// A 1200 × 800 JPEG in the test's folder: a gradient from dark blue to light orange.

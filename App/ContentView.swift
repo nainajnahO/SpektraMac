@@ -8,6 +8,12 @@ struct ContentView: View {
     @Environment(\.undoManager) private var undoManager
     @SceneStorage("showsSettings") private var showsSettings = true
     @SceneStorage("settingsCategory") private var category = SettingsCategory.film
+    /// Whether the toolbar shows the thumbnails of the photos opened together (``PhotoStrip``),
+    /// which View › Show Thumbnails chooses.
+    @SceneStorage("showsThumbnails") private var showsThumbnails = true
+    /// How wide the canvas is beside the settings, which its part of the toolbar is too
+    /// (``stripWidth``): the canvas says.
+    @State private var canvasWidth: CGFloat = 0
     @FocusState private var focus: Focus?
 
     /// What has the keyboard: the canvas, or in crop mode the ratio typed for Custom, or the angle
@@ -25,8 +31,16 @@ struct ContentView: View {
     // followed a drag at 8 pictures a second where it can at 30 (#386, and #148 before it). What
     // shows a control reads it in a view of its own (``ShowPicker``, ``SettingsPanel``).
     var body: some View {
+        editor
+            // For View › Show Thumbnails, while there are photos to show them of. Around
+            // ``editor`` rather than in it: with one more modifier there, the type checker gave up
+            // on it.
+            .focusedSceneValue(\.showsThumbnails, model.photos.count > 1 ? $showsThumbnails : nil)
+    }
+
+    @ViewBuilder private var editor: some View {
         @Bindable var model = model
-        ImageCanvas(focus: $focus)
+        ImageCanvas(focus: $focus, width: $canvasWidth)
             .background(HostingViewName(name: "Photo"))
             // Focused from the start, as nothing else in the window takes focus on a click, so
             // Edit › Copy (⌘C) reaches it: the finished photo, as Share sends it.
@@ -34,6 +48,15 @@ struct ContentView: View {
             .focusEffectDisabled()
             .focused($focus, equals: .canvas)
             .defaultFocus($focus, .canvas)
+            // ← and → step through the photos opened together, while the canvas has the keyboard:
+            // a slider or a field has them for its own.
+            .onMoveCommand { direction in
+                switch direction {
+                case .left: model.step(by: -1)
+                case .right: model.step(by: 1)
+                default: break
+                }
+            }
             .copyable([model.finishedPhoto].compactMap { $0 })
             .navigationTitle(model.photo?.name ?? "SpektraMac")
             .navigationSubtitle(status)
@@ -85,22 +108,25 @@ struct ContentView: View {
             .focusedSceneValue(\.settingsCategory, $category)
             .focusedSceneValue(\.showsSettings, $showsSettings)
             .dropDestination(for: URL.self) { urls, _ in
-                if let url = urls.first { model.open(url) }
+                model.open(urls)
             }
-            // Photos sent by Finder's Open With and the Dock icon (the app's document types).
-            .onOpenURL { url in model.open(url) }
-        .fileExporter(isPresented: $model.isExportingLUT, item: model.lutFile, contentTypes: [PhotoModel.cubeType],
-                      defaultFilename: model.lutFile?.title) { model.lutExported($0) }
-        // The LUT panel's note, for it alone: the panels below are outside it.
-        .fileDialogMessage(model.lutFile?.message ?? "")
-        .fileExporter(isPresented: $model.isSavingPreset, item: model.presetFile, contentTypes: [.json],
-                      defaultFilename: model.presetFile?.filename) { model.presetSaved($0) }
-        .fileImporter(isPresented: $model.isImporting, allowedContentTypes: [.image]) { result in
+        // Photos, or a folder for the photos in it. Starting in the app's folder, this panel alone:
+        // the panels below are outside it.
+        .fileImporter(isPresented: $model.isImporting, allowedContentTypes: [.image, .folder],
+                      allowsMultipleSelection: true) { result in
             switch result {
-            case .success(let url): model.open(url)
+            case .success(let urls): model.open(urls)
             case .failure(let error): model.importFailed(error)
             }
         }
+        .fileDialogDefaultDirectory(PhotoModel.homeFolder)
+        .fileExporter(isPresented: $model.isExportingLUT, item: model.lutFile, contentTypes: [PhotoModel.cubeType],
+                      defaultFilename: model.lutFile?.title) { model.lutExported($0) }
+        // The LUT panel's note, while it's the one open: the photos' panel is inside this too, and
+        // the LUT's file stays after its export. The panels below are outside it.
+        .fileDialogMessage(model.isExportingLUT ? (model.lutFile?.message ?? "") : "")
+        .fileExporter(isPresented: $model.isSavingPreset, item: model.presetFile, contentTypes: [.json],
+                      defaultFilename: model.presetFile?.filename) { model.presetSaved($0) }
         .fileImporter(isPresented: $model.isImportingPreset, allowedContentTypes: [.json]) { result in
             switch result {
             case .success(let url): model.openPreset(url)
@@ -116,10 +142,23 @@ struct ContentView: View {
     // The toolbar and the alert's binding are properties of their own: inside `body`, they took the
     // type checker 0.4 s and 0.3 s on every build (#292).
 
-    /// The window's toolbar: what the canvas shows, centred, then the buttons.
+    /// The window's toolbar: what the canvas shows, centred, then the photos opened together and
+    /// the buttons.
     @ToolbarContentBuilder private var windowToolbar: some ToolbarContent {
         ToolbarItemGroup(placement: .principal) {
             ShowPicker()
+        }
+        // The photos opened together, to choose between. Not in crop mode, which a photo opening
+        // would end. Without the toolbar's glass: the thumbnails are the buttons. Between
+        // spacers, so in the middle of the room between Print | Film and the buttons: the toolbar
+        // puts them against the buttons. Not in a window with no room for them.
+        if showsThumbnails && model.photos.count > 1 && !model.isCropping && stripWidth >= PhotoStrip.narrowest {
+            ToolbarSpacer(.flexible)
+            ToolbarItem {
+                PhotoStrip(model: model, width: stripWidth)
+            }
+            .sharedBackgroundVisibility(.hidden)
+            ToolbarSpacer(.flexible)
         }
         // Crop is of a photo, so it's there once one is open: a group of its own, as it changes the
         // photo where the others open and send it. On, the canvas is in crop mode; off keeps the
@@ -157,7 +196,7 @@ struct ContentView: View {
             .sharedBackgroundVisibility(.hidden)
             ToolbarSpacer(.fixed)
         }
-        // While cropping, in place of Open, Save and Share, which wait for the crop: Reset, which
+        // While cropping, in place of Open and of Save and Share, which wait for the crop: Reset, which
         // keeps all of the photo, and Cancel, which leaves the photo as it was. Both end crop mode.
         // In one group of glass, spaced as Print and Film are.
         if model.isCropping {
@@ -181,9 +220,13 @@ struct ContentView: View {
         } else {
             ToolbarItemGroup {
                 Button("Open…", systemImage: "folder") { model.isImporting = true }
-                Button("Save…", systemImage: "square.and.arrow.down") { model.save() }
-                    .disabled(!model.canSave)
-                shareButton
+                // Save and Share under one button: the thumbnails have the room they took.
+                Menu("More", systemImage: "ellipsis") {
+                    Button("Save…", systemImage: "square.and.arrow.down") { model.save() }
+                        .disabled(!model.canSave)
+                    shareButton
+                }
+                .menuIndicator(.hidden)
             }
         }
     }
@@ -241,6 +284,17 @@ struct ContentView: View {
         .help("Turn the photo a quarter to the left")
     }
 
+    /// How wide the toolbar's strip of thumbnails is: the room between Print | Film, in the middle
+    /// of the canvas's part of the toolbar, and Crop. Worked out here, as the toolbar gives an
+    /// item the width it asks for and no more: asking for all its length, the strip sent the
+    /// buttons under the toolbar's ».
+    private var stripWidth: CGFloat { canvasWidth / 2 - Self.toolbarBesideStrip }
+
+    /// What the toolbar holds from the middle of the canvas's part to its end, beside the strip:
+    /// half of Print | Film, then Crop, Open and …, with the toolbar's space around them (179 pt
+    /// on macOS 27.2), and 12 pt at each end of the strip.
+    private static let toolbarBesideStrip: CGFloat = 203
+
     /// How tall the toolbar's buttons are.
     private static let toolbarButtonHeight: CGFloat = 36
     /// How far apart the toolbar puts groups of buttons in glass of their own.
@@ -251,8 +305,8 @@ struct ContentView: View {
         Binding { model.failure != nil } set: { shows in if !shows { model.failure = nil } }
     }
 
-    /// Share: the finished photo, or a greyed-out button in its place without a photo, so the
-    /// toolbar doesn't move as one opens.
+    /// Share, under the toolbar's … button: the finished photo, or greyed out in its place without
+    /// a photo.
     @ViewBuilder private var shareButton: some View {
         if let finished = model.finishedPhoto {
             ShareLink(item: finished, preview: SharePreview(finished.name))
@@ -288,6 +342,9 @@ extension FocusedValues {
     /// The settings tab the window shows, and whether it shows the settings, for the View menu.
     @Entry var settingsCategory: Binding<SettingsCategory>?
     @Entry var showsSettings: Binding<Bool>?
+    /// Whether the toolbar shows the thumbnails of the photos opened together, while there are
+    /// some (``PhotoStrip``).
+    @Entry var showsThumbnails: Binding<Bool>?
     /// What the View menu's zoom commands do to the canvas, while it has a photo.
     @Entry var canvasZoom: CanvasZoom?
 }
@@ -365,6 +422,9 @@ private struct ImageCanvas: View {
     @Environment(PhotoModel.self) private var model
     /// The window's keyboard focus: the canvas, or a ratio or an angle typed.
     var focus: FocusState<ContentView.Focus?>.Binding
+    /// How wide the canvas is beside the settings panel, for the toolbar over it
+    /// (``ContentView/stripWidth``).
+    @Binding var width: CGFloat
     /// Magnification over the photo fitted to the canvas (1 shows all of it), and how far the
     /// zoomed photo is moved from the centre, in points.
     @State private var zoom: CGFloat = 1
@@ -413,6 +473,7 @@ private struct ImageCanvas: View {
                 CGRect(origin: CGPoint(x: geometry.safeAreaInsets.leading, y: geometry.safeAreaInsets.top), size: geometry.size)
             } action: { area in
                 visibleArea = area
+                width = area.width
                 offset = clamped(offset)
             }
             .overlay { canvas.ignoresSafeArea(.container, edges: [.top, .trailing]) }
