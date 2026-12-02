@@ -20,9 +20,8 @@ struct PhotoStrip: View {
     /// Here, not in the model or the window: it changes as the pointer moves, and only the strip
     /// is to be drawn again for it (#386).
     @State private var pointerX: CGFloat?
-    /// The strip keeps the open photo in its middle, until it's scrolled by hand: then it stays
-    /// where it was put, till a photo is chosen.
-    @State private var followsOpenPhoto = true
+    /// What the strip keeps in its middle.
+    @State private var following = Following.openPhoto
     @State private var isScrolling = false
     /// How far each end of the strip is faded out, from 0 to 1: as the thumbnails go under it,
     /// and not at all at the first photo or the last, which are at the strip's ends whole.
@@ -57,6 +56,21 @@ struct PhotoStrip: View {
     /// How far under the row the thumbnail under the pointer reaches.
     private static var rise: CGFloat { thumbnailSize * (magnification - 1) }
 
+    /// What the strip keeps in its middle.
+    private enum Following: Equatable {
+        /// The open photo.
+        case openPhoto
+        /// This photo, clicked and open, once the pointer has left the strip: till then it stays
+        /// where it is, under the pointer. Gliding to it at the click, the strip took the
+        /// thumbnail from under the pointer and shrank those grown while the photo opened, and
+        /// both stopped partway for some 90 ms as it did, then jumped to their ends: a photo
+        /// opening has the window evaluated again, and SwiftUI animates on the main thread
+        /// (macOS 27.2).
+        case photoClicked(URL)
+        /// Nothing: scrolled by hand, the strip stays where it was put, till a photo is chosen.
+        case nothing
+    }
+
     var body: some View {
         ScrollViewReader { scroll in
             ScrollView(.horizontal) {
@@ -68,7 +82,11 @@ struct PhotoStrip: View {
                         // its neighbours, and the one clicked. The keyboard has the strip as one
                         // (below), not thousands of buttons to go through.
                         Button {
+                            let open = model.selectedPhoto
                             model.choose(url)
+                            if model.selectedPhoto != open {
+                                following = .photoClicked(url)
+                            }
                         } label: {
                             PhotoThumbnail(model: model, url: url, isSelected: url == model.selectedPhoto)
                         }
@@ -94,7 +112,17 @@ struct PhotoStrip: View {
                         // Growing as the pointer arrives; then as it moves, at once.
                         withAnimation(pointerX == nil && !reducesMotion ? Self.growing : nil) { pointerX = location.x }
                     case .ended:
-                        withAnimation(reducesMotion ? nil : Self.growing) { pointerX = nil }
+                        // To the photo clicked, once those grown have shrunk, if the pointer isn't
+                        // back by then: told that it left, the strip had it back 75 ms later, and
+                        // a glide begun at once was one under it (macOS 27.2).
+                        withAnimation(reducesMotion ? nil : Self.growing) {
+                            pointerX = nil
+                        } completion: {
+                            if pointerX == nil, case .photoClicked(let clicked) = following {
+                                following = .openPhoto
+                                withAnimation(reducesMotion ? nil : Self.gliding) { scroll.scrollTo(clicked, anchor: .center) }
+                            }
+                        }
                         model.hoveredPhoto = nil
                     }
                 }
@@ -143,18 +171,28 @@ struct PhotoStrip: View {
             }
             .onChange(of: model.selectedPhoto, initial: true) { old, selected in
                 guard let selected else { return }
-                followsOpenPhoto = true
+                // The one clicked stays where it is, under the pointer (``Following``).
+                if old != selected, following == .photoClicked(selected) { return }
+                following = .openPhoto
                 // Gliding from another photo of the strip; at once to the one it opens on, which
                 // may be far along it: a folder opens on the photo of it open last.
                 withAnimation(reducesMotion || old == selected ? nil : Self.gliding) { scroll.scrollTo(selected, anchor: .center) }
             }
+            // To the open photo again as the strip takes its place in the window, or another. The
+            // strip of the first photos opened after a launch is made outside the window
+            // (macOS 27.2), where it doesn't go to the photo it's told to, and stayed at its start.
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { _ in
+                if !isScrolling { goToOpenPhoto(scroll) }
+            }
             .onScrollPhaseChange { _, phase in
                 isScrolling = phase != .idle
                 if phase == .interacting {
-                    followsOpenPhoto = false
+                    following = .nothing
                 } else if phase == .idle {
-                    // After a glide, which going to the photo again would have cut short.
-                    goToOpenPhoto(scroll)
+                    // After a glide, which going to the photo again would have cut short. Gliding
+                    // there, though the strip is nearly always at it: gone to at once, the next
+                    // glide went back to where it began for a frame, three frames in (macOS 27.2).
+                    withAnimation(reducesMotion ? nil : Self.gliding) { goToOpenPhoto(scroll) }
                 }
             }
         }
@@ -181,10 +219,10 @@ struct PhotoStrip: View {
         }
     }
 
-    /// Puts the open photo in the strip's middle again, unless the strip was scrolled from it by
-    /// hand.
+    /// Puts the open photo in the strip's middle again, if the strip keeps it there
+    /// (``Following``).
     private func goToOpenPhoto(_ scroll: ScrollViewProxy) {
-        if followsOpenPhoto, let selected = model.selectedPhoto {
+        if following == .openPhoto, let selected = model.selectedPhoto {
             scroll.scrollTo(selected, anchor: .center)
         }
     }
