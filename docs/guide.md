@@ -38,16 +38,17 @@ itself. Nothing is copied into it: photos open from wherever they are, and you c
 
 **Several photos, or a folder.** **File › Open…** and a drop on the window take several photos at once, or a folder,
 which opens the photos directly in it (not those in its folders). So does **Open With › SpektraMac** in Finder, for
-several photos selected. They're in order of their names, as Finder sorts them, until you choose another order, and
-the first one opens; a folder opens on the photo of it you had open last. The others are in a strip of thumbnails
-in the toolbar, between Print | Film and the buttons, with the open photo ringed:
+several photos selected. They're in order of when they were taken, the newest first, until you choose another
+order, and the first one opens; a folder opens on the photo of it you had open last. The others are in a strip of
+thumbnails in the toolbar, between Print | Film and the buttons, with the open photo ringed:
 
 - **Go to another photo:** click its thumbnail, press ← or → with the photo selected, or choose **View › Previous
   Photo** (⌘[) or **Next Photo** (⌘]). On a keyboard with no bracket keys, the menu shows the keys macOS gives them
   instead, such as ⌘Ö and ⌘Ä on a Swedish one.
-- **Put them in another order:** choose one in **View › Sort By**: by name, or by the date they were added to the
-  folder, modified or created, the newest first. SpektraMac keeps the order you choose for every folder: macOS
-  doesn't tell it the one a folder has in Finder.
+- **Put them in another order:** choose one in **View › Sort By**: by name, as Finder sorts names, by when they
+  were taken, or by the date they were added to the folder, modified or created. By a date, the newest come first;
+  photos that don't say when they were taken come last, by name. SpektraMac keeps the order you choose for every
+  folder: macOS doesn't tell it the one a folder has in Finder.
 - **See the thumbnails larger:** point at the strip, and those near the pointer grow, down over the photo. The
   window's title names the photo under the pointer, with its place among them, such as 26 of 121.
 - **Hide the strip:** choose **View › Show Thumbnails**, and again to show it. SpektraMac keeps the choice for the

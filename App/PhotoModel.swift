@@ -330,9 +330,10 @@ final class PhotoModel {
     /// themselves costs the strip 1.7 ms each time it's drawn, for 4,080 (`AnyHashable`, on an
     /// M1 Pro).
     private(set) var photosOpened = 0
-    /// The order ``photos`` are in, which View › Sort By chooses (``sortPhotos(by:)``): by name
-    /// until one is chosen. In the app's defaults, for the photos opened after this launch too.
-    private(set) var photoOrder = PhotoOrder.name
+    /// The order ``photos`` are in, which View › Sort By chooses (``sortPhotos(by:)``): by when
+    /// they were taken until one is chosen. In the app's defaults, for the photos opened after
+    /// this launch too.
+    private(set) var photoOrder = PhotoOrder.dateTaken
     /// Whether the toolbar shows the thumbnails of ``photos`` (``PhotoStrip``), which View › Show
     /// Thumbnails chooses: shown until it's hidden. In the app's defaults, as the order is: what
     /// the window keeps of its own (`SceneStorage`) is gone once the app quits.
@@ -474,17 +475,46 @@ final class PhotoModel {
         return (await sorted(photos, by: order), folders)
     }
 
-    /// `photos` in `order`: by name as Finder sorts names, or by a date of the files', the newest
-    /// first, with those of one date, or of none (a server may keep no date added), by name. Away
-    /// from the main actor: a server takes a while to say the dates.
+    /// `photos` in `order`: by name as Finder sorts names, or by a date, the newest first: when
+    /// they were taken, or a date of the files'. Those of one date come by name, and so do those
+    /// of none, last (a photo may not say when it was taken, and a server may keep no date
+    /// added). Away from the main actor: a server takes a while to say the dates.
     @concurrent nonisolated private static func sorted(_ photos: [URL], by order: PhotoOrder) async -> [URL] {
         func isBefore(_ one: URL, _ other: URL) -> Bool {
             one.lastPathComponent.localizedStandardCompare(other.lastPathComponent) == .orderedAscending
         }
-        guard let key = order.dateKey else { return photos.sorted(by: isBefore) }
-        // Each file's date read once, not at every comparison.
-        let dated = photos.map { (url: $0, date: (try? $0.resourceValues(forKeys: [key]))?.allValues[key] as? Date ?? .distantPast) }
+        guard order != .name else { return photos.sorted(by: isBefore) }
+        // Each photo's date read once, not at every comparison.
+        let dated = photos.map { url in
+            let date = if let key = order.dateKey {
+                (try? url.resourceValues(forKeys: [key]))?.allValues[key] as? Date
+            } else {
+                dateTaken(of: url)
+            }
+            return (url: url, date: date ?? .distantPast)
+        }
         return dated.sorted { $0.date == $1.date ? isBefore($0.url, $1.url) : $0.date > $1.date }.map(\.url)
+    }
+
+    /// How Exif writes a date, "2024:05:01 12:34:56", with no time zone. Read strictly: a camera
+    /// whose clock was never set writes "0000:00:00 00:00:00", which is no date.
+    nonisolated private static let exifDate = Date.ParseStrategy(
+        format: "\(year: .defaultDigits):\(month: .twoDigits):\(day: .twoDigits) \(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased)):\(minute: .twoDigits):\(second: .twoDigits)",
+        timeZone: .gmt, isLenient: false)
+
+    /// When the photo at `url` was taken, by its camera's clock: Exif's DateTimeOriginal, with its
+    /// fraction of a second, which tells a burst's frames apart. Nil where the photo doesn't say.
+    /// ImageIO reads it from the start of the file, not the image: 0.13 ms each for 4,000 small
+    /// JPEGs just written, half a second in all, on an M1 Pro. Not timed for a camera's RAW
+    /// files, or on a server.
+    nonisolated private static func dateTaken(of url: URL) -> Date? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let exif = properties[kCGImagePropertyExifDictionary] as? [CFString: Any],
+              let written = exif[kCGImagePropertyExifDateTimeOriginal] as? String,
+              let date = try? Date(written, strategy: exifDate) else { return nil }
+        let fraction = (exif[kCGImagePropertyExifSubsecTimeOriginal] as? String).flatMap { Double("0." + $0) } ?? 0
+        return date + fraction
     }
 
     private static let photoOrderKey = "photoOrder"
@@ -575,10 +605,11 @@ final class PhotoModel {
     /// `scale` pixels a point: the kept one, or Quick Look's, as Finder's are, which macOS keeps
     /// between launches (56 ms for a 12 MP JPEG the first time and 1–4 ms after, on an M1 Pro).
     /// Read from the photo itself (``ThumbnailMaker``) where Quick Look has none, which it says
-    /// within a few ms, as of an iPhone's photo 836 pixels wide; and for a camera's RAW file
-    /// always: of an iPhone's DNG, Quick Look gave a thumbnail all black and no failure
-    /// (`QLThumbnailGenerator`, macOS 27.2). Nil where neither has one, which the Log says, or
-    /// once its thumbnail has scrolled away.
+    /// within a few ms, as of an iPhone's photo 836 pixels wide. A camera's RAW file is never
+    /// Quick Look's: of an iPhone's DNG, it gave a thumbnail all black and no failure
+    /// (`QLThumbnailGenerator`, macOS 27.2). Its thumbnail is the preview the file holds of
+    /// itself, where that will do, and else read from the photo too. Nil where neither has one,
+    /// which the Log says, or once its thumbnail has scrolled away.
     func thumbnail(of url: URL, side: CGFloat, scale: CGFloat) async -> CGImage? {
         if let kept = keptThumbnail(of: url) {
             return kept
@@ -593,7 +624,7 @@ final class PhotoModel {
             }
         }
         if image == nil {
-            image = await thumbnailMaker.thumbnail(of: url, pixels: Int((side * scale).rounded(.up)))
+            image = await thumbnailMaker.thumbnail(of: url, pixels: Int((side * scale).rounded(.up)), fromItsPreview: isRAW)
         }
         guard let image else {
             if !Task.isCancelled {
@@ -634,16 +665,38 @@ final class PhotoModel {
     /// read beside these.
     private actor ThumbnailMaker {
         /// `url` upright, its longer side `pixels`: ImageIO's reading of the photo itself, as for
-        /// the original (``PhotoModel/decodeOriginal(contentsOf:)``). Not the file's own preview,
-        /// which in a JPEG can be 160 pixels wide. 5–30 ms for a JPEG and 55 ms for a 12 MP DNG
-        /// on an M1 Pro. Nil for none, or for a thumbnail scrolled away before its turn.
-        func thumbnail(of url: URL, pixels: Int) -> CGImage? {
+        /// the original (``PhotoModel/decodeOriginal(contentsOf:)``). 5–30 ms for a JPEG and 55 ms
+        /// for a 12 MP DNG on an M1 Pro. Nil for none, or for a thumbnail scrolled away before its
+        /// turn.
+        ///
+        /// `fromItsPreview` takes the preview the file holds of itself instead, where it will do,
+        /// which needs only that part of the file read: for a camera's RAW files, 25–50 MB each
+        /// and often on a server (0.14 s each for six RAF files on one, as measured in #355). It
+        /// won't do if it's smaller than asked for, as a JPEG's of 160 pixels, or not the photo's
+        /// shape within a twentieth: padded with black bands, or turned otherwise. ImageIO makes
+        /// one from the photo where the file holds none, as an iPhone's DNG, in the 55 ms.
+        /// Not tried on a camera's RAF, ARW or NEF file: there was none to try.
+        func thumbnail(of url: URL, pixels: Int, fromItsPreview: Bool) -> CGImage? {
             guard !Task.isCancelled, let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
-            return CGImageSourceCreateThumbnailAtIndex(source, 0, [
-                kCGImageSourceCreateThumbnailFromImageAlways: true,
+            var options: [CFString: Any] = [
                 kCGImageSourceCreateThumbnailWithTransform: true,
                 kCGImageSourceThumbnailMaxPixelSize: pixels,
-            ] as CFDictionary)
+            ]
+            if fromItsPreview,
+               let preview = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary),
+               max(preview.width, preview.height) >= pixels,
+               let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+               let width = properties[kCGImagePropertyPixelWidth] as? Double,
+               let height = properties[kCGImagePropertyPixelHeight] as? Double, width > 0, height > 0 {
+                // Exif's orientations from 5 lie on a side.
+                let isOnItsSide = (properties[kCGImagePropertyOrientation] as? Int ?? 1) >= 5
+                let shape = isOnItsSide ? height / width : width / height
+                if abs(Double(preview.width) / Double(preview.height) / shape - 1) < 0.05 {
+                    return preview
+                }
+            }
+            options[kCGImageSourceCreateThumbnailFromImageAlways] = true
+            return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
         }
     }
 
@@ -2006,18 +2059,21 @@ final class PhotoModel {
     }
 }
 
-/// The orders the photos opened together can be in (``PhotoModel/photoOrder``), under Finder's
-/// names for them in its View › Sort By: by name, or by a date of the file's, the newest first.
+/// The orders the photos opened together can be in (``PhotoModel/photoOrder``): by name, by when
+/// they were taken, or by a date of the file's, under Finder's names for those in its View ›
+/// Sort By. By a date, the newest first.
 nonisolated enum PhotoOrder: String, CaseIterable {
     case name = "Name"
+    case dateTaken = "Date Taken"
     case dateAdded = "Date Added"
     case dateModified = "Date Modified"
     case dateCreated = "Date Created"
 
-    /// The date of a file it sorts by: none for the name.
+    /// The date of a file it sorts by: none for the name, or for when the photo was taken, which
+    /// the photo says, not the file.
     var dateKey: URLResourceKey? {
         switch self {
-        case .name: nil
+        case .name, .dateTaken: nil
         case .dateAdded: .addedToDirectoryDateKey
         case .dateModified: .contentModificationDateKey
         case .dateCreated: .creationDateKey
