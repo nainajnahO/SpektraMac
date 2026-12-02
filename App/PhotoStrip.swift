@@ -4,7 +4,9 @@ import SwiftUI
 /// toolbar, `width` wide and faded out at its ends: a click opens one, and the one open is ringed.
 /// Under the pointer the thumbnails grow, the nearest the most, down over the photo and over their
 /// neighbours, as the Dock's icons do, so the strip can be thin and its photos still told apart.
-/// View › Show Thumbnails hides and shows it, which the window keeps (``ContentView``).
+/// The window's title names the one under the pointer (``PhotoModel/hoveredPhoto``).
+/// View › Show Thumbnails hides and shows it, which the app keeps for the next launch
+/// (``PhotoModel/showsThumbnails``).
 ///
 /// Drawn here: neither SwiftUI nor AppKit has a control that magnifies under the pointer
 /// (`scrollTransition` follows the scrolling, not the pointer). Accessibility finds an AppKit
@@ -33,6 +35,9 @@ struct PhotoStrip: View {
     /// the space between two, whatever their shapes.
     static let thumbnailSize: CGFloat = 36
     private static let spacing: CGFloat = 4
+    /// How far under the tops of the toolbar's buttons the thumbnails' tops are: level with the
+    /// highlight inside Print | Film, which its glass is 4 pt around (macOS 27.2).
+    private static let lowered: CGFloat = 4
     /// How many times its size the thumbnail under the pointer grows to.
     static let magnification: CGFloat = 2.5
     /// How far along the strip from the pointer the growing reaches, in points: the deviation of
@@ -69,7 +74,7 @@ struct PhotoStrip: View {
                         }
                         .buttonStyle(ThumbnailButtonStyle())
                         .focusable(false)
-                        .modifier(Magnified(pointerX: reducesMotion ? nil : pointerX, rowWidth: rowWidth))
+                        .modifier(Magnified(url: url, pointerX: pointerX, grows: !reducesMotion, rowWidth: rowWidth))
                     }
                 }
                 // In the strip's middle, where they're fewer than fill it. The row's own height,
@@ -90,6 +95,14 @@ struct PhotoStrip: View {
                         withAnimation(pointerX == nil && !reducesMotion ? Self.growing : nil) { pointerX = location.x }
                     case .ended:
                         withAnimation(reducesMotion ? nil : Self.growing) { pointerX = nil }
+                        model.hoveredPhoto = nil
+                    }
+                }
+                // The window's title names the photo under the pointer. Between two thumbnails
+                // that don't grow (Reduce Motion), the last one's name stays.
+                .onPreferenceChange(UnderPointer.self) { under in
+                    if let url = under?.url, url != model.hoveredPhoto {
+                        model.hoveredPhoto = url
                     }
                 }
                 .coordinateSpace(.named(Self.row))
@@ -150,7 +163,11 @@ struct PhotoStrip: View {
         // photos than it had (macOS 27.2).
         .id(model.photosOpened)
         // Hidden under the pointer, by the View menu, they aren't told that it left.
-        .onDisappear { pointerX = nil }
+        .onDisappear {
+            pointerX = nil
+            model.hoveredPhoto = nil
+        }
+        .offset(y: Self.lowered)
         .opacity(model.canChoosePhoto ? 1 : 0.5)
         .disabled(!model.canChoosePhoto)
         // With Full Keyboard Access, the arrow keys step through the photos here too.
@@ -195,8 +212,12 @@ private struct ThumbnailButtonStyle: ButtonStyle {
 /// row's head, and over those less near. A modifier, so the thumbnail itself isn't drawn again as
 /// the pointer moves.
 private struct Magnified: ViewModifier {
+    /// The thumbnail's photo, to say which the pointer is on (``UnderPointer``).
+    let url: URL
     /// Where the pointer is along the row: nil while it's elsewhere.
     let pointerX: CGFloat?
+    /// Whether the thumbnails grow under the pointer: not with Reduce Motion.
+    let grows: Bool
     /// How wide the row is.
     let rowWidth: CGFloat
     /// Where the thumbnail is along the row: its own to say, as the thumbnails are as wide as
@@ -204,12 +225,16 @@ private struct Magnified: ViewModifier {
     @State private var span: ClosedRange<CGFloat> = 0...0
 
     func body(content: Content) -> some View {
-        let scale = pointerX.map { PhotoStrip.scale(at: (span.lowerBound + span.upperBound) / 2 - $0) } ?? 1
+        let scale = grows ? pointerX.map { PhotoStrip.scale(at: (span.lowerBound + span.upperBound) / 2 - $0) } ?? 1 : 1
         // Grown, it spreads this far past each of its sides. Within the row's ends: the first
         // photo and the last grow inwards, where the strip's end would cut them.
         let spread = (span.upperBound - span.lowerBound) * (scale - 1) / 2
         let inwards = scale > 1 ? max(0, spread - span.lowerBound) - max(0, span.upperBound + spread - rowWidth) : 0
+        // Where it's drawn along the row, and whether that's under the pointer.
+        let drawn = (span.lowerBound - spread + inwards)...(span.upperBound + spread + inwards)
+        let isUnderPointer = pointerX.map(drawn.contains) == true
         content
+            .preference(key: UnderPointer.self, value: isUnderPointer ? UnderPointer.Thumbnail(url: url, scale: scale) : nil)
             .scaleEffect(scale, anchor: .top)
             .offset(x: inwards)
             // Where it's laid out, so measured over the scale and the shift, not under them: there
@@ -221,6 +246,22 @@ private struct Magnified: ViewModifier {
             } action: { span = $0 }
             // The larger over the smaller.
             .zIndex(scale)
+    }
+}
+
+/// The thumbnail drawn under the pointer, for the window's title: of those that reach it, the
+/// largest, which is drawn over the others and takes the click.
+nonisolated private struct UnderPointer: PreferenceKey {
+    struct Thumbnail: Equatable {
+        let url: URL
+        let scale: CGFloat
+    }
+
+    static let defaultValue: Thumbnail? = nil
+
+    static func reduce(value: inout Thumbnail?, nextValue: () -> Thumbnail?) {
+        guard let next = nextValue(), next.scale > value?.scale ?? 0 else { return }
+        value = next
     }
 }
 

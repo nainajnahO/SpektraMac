@@ -268,6 +268,8 @@ final class PhotoModel {
         if let order = defaults.string(forKey: Self.photoOrderKey).flatMap(PhotoOrder.init(rawValue:)) {
             photoOrder = order
         }
+        // No value yet until it's first chosen.
+        showsThumbnails = defaults.object(forKey: Self.showsThumbnailsKey) as? Bool ?? true
         let making = Task.detached(priority: .userInitiated) { try Engine() }
         makingEngine = making
         // None yet at the first launch.
@@ -331,8 +333,18 @@ final class PhotoModel {
     /// The order ``photos`` are in, which View › Sort By chooses (``sortPhotos(by:)``): by name
     /// until one is chosen. In the app's defaults, for the photos opened after this launch too.
     private(set) var photoOrder = PhotoOrder.name
+    /// Whether the toolbar shows the thumbnails of ``photos`` (``PhotoStrip``), which View › Show
+    /// Thumbnails chooses: shown until it's hidden. In the app's defaults, as the order is: what
+    /// the window keeps of its own (`SceneStorage`) is gone once the app quits.
+    var showsThumbnails = true {
+        didSet { defaults.set(showsThumbnails, forKey: Self.showsThumbnailsKey) }
+    }
+    private static let showsThumbnailsKey = "showsThumbnails"
     /// The one of ``photos`` asked for last: open, or still opening.
     private(set) var selectedPhoto: URL?
+    /// The one of ``photos`` whose thumbnail the pointer is on in the strip (``PhotoStrip``): the
+    /// window's title names it, in place of the open one. Nil while the pointer is elsewhere.
+    var hoveredPhoto: URL?
     /// The photo of each folder that was open last, its name by the folder's path: the folder
     /// opens on it (``open(_:)``). In the app's defaults, as the settings it quit with are. A
     /// folder moved or renamed, or a share back under another path, opens on its first photo.
@@ -1092,18 +1104,26 @@ final class PhotoModel {
         return -horizon.angle.converted(to: .degrees).value
     }
 
-    /// Something to reset: the photo is framed, or what's marked isn't all of it.
+    /// Something to reset: what's marked isn't all of the photo, unturned.
     var canResetCrop: Bool {
         guard isCropping, !isLeavingCropMode else { return false }
-        return framingBeforeCropping != .whole || framingToKeep != .whole
+        return framingToKeep != .whole
     }
 
-    /// Ends crop mode with all of the photo kept, unturned: one step to undo, as ``endCropping()``.
-    /// The frame stays as marked until the photo shows, so Done doesn't start to grow out of Crop
-    /// meanwhile.
+    /// Marks all of the photo again, unturned and unstraightened, in the shape it was shot in.
+    /// Crop mode stays: Done keeps that, or another crop marked from it, and Cancel still leaves
+    /// the photo as it was.
     func resetCrop() {
         guard canResetCrop else { return }
-        setFraming(.whole, from: framingBeforeCropping, named: "Crop")
+        // A turn to the horizon under way would straighten it again.
+        horizonTurn?.cancel()
+        horizonTurn = nil
+        endStraightening()
+        markedFraming = .whole
+        markedFraming.crop = cropBounds
+        frameIsSet = false
+        setCropShape(.asShot, upright: false, typed: nil)
+        findHorizon()
     }
 
     /// What's marked differs from the framing as crop mode began: ``endCropping()`` would change it.
@@ -1986,7 +2006,6 @@ final class PhotoModel {
     }
 }
 
-/// A LUT as Export LUT writes it, titled `title` (``PhotoModel/exportLUT()``).
 /// The orders the photos opened together can be in (``PhotoModel/photoOrder``), under Finder's
 /// names for them in its View › Sort By: by name, or by a date of the file's, the newest first.
 nonisolated enum PhotoOrder: String, CaseIterable {
@@ -2006,6 +2025,7 @@ nonisolated enum PhotoOrder: String, CaseIterable {
     }
 }
 
+/// A LUT as Export LUT writes it, titled `title` (``PhotoModel/exportLUT()``).
 nonisolated struct LUTFile: Transferable {
     let lut: LUT
     let title: String

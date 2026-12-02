@@ -48,9 +48,11 @@ in the toolbar, between Print | Film and the buttons, with the open photo ringed
 - **Put them in another order:** choose one in **View › Sort By**: by name, or by the date they were added to the
   folder, modified or created, the newest first. SpektraMac keeps the order you choose for every folder: macOS
   doesn't tell it the one a folder has in Finder.
-- **See the thumbnails larger:** point at the strip, and those near the pointer grow, down over the photo.
-- **Hide the strip:** choose **View › Show Thumbnails**, and again to show it. A window too narrow for the strip
-  leaves it out: the keys and the View menu still go through the photos.
+- **See the thumbnails larger:** point at the strip, and those near the pointer grow, down over the photo. The
+  window's title names the photo under the pointer, with its place among them, such as 26 of 121.
+- **Hide the strip:** choose **View › Show Thumbnails**, and again to show it. SpektraMac keeps the choice for the
+  next launch. A window too narrow for the strip leaves it out: the keys and the View menu still go through the
+  photos.
 
 A photo you change keeps its own settings, exposure and crop: go back to it and it's as you left it, after quitting
 SpektraMac too. SpektraMac knows a photo by what its file holds, so it's found again when moved, renamed or copied,
@@ -167,10 +169,11 @@ until you move or resize it. A fine grid shows while the photo turns.
 **Finishing.**
 
 - **Done** (the Crop button, once something has changed) keeps the crop.
-- **Reset** shows all of the photo again, unturned.
+- **Reset** marks all of the photo again, unturned and unstraightened. You stay in crop mode: Done keeps that, or
+  mark another crop.
 - **Cancel** (Esc) leaves the photo as it was.
 
-A crop you keep or reset is one step to undo. The photo is saved, shared and copied as cropped. The crop is the
+A crop you keep is one step to undo. The photo is saved, shared and copied as cropped. The crop is the
 photo's own: the next photo opens whole, and a preset or a film's defaults holds none.
 
 **VoiceOver.** In crop mode VoiceOver finds each edge of the frame as a slider, in pixels from its side of the photo;

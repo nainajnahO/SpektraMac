@@ -8,9 +8,6 @@ struct ContentView: View {
     @Environment(\.undoManager) private var undoManager
     @SceneStorage("showsSettings") private var showsSettings = true
     @SceneStorage("settingsCategory") private var category = SettingsCategory.film
-    /// Whether the toolbar shows the thumbnails of the photos opened together (``PhotoStrip``),
-    /// which View › Show Thumbnails chooses.
-    @SceneStorage("showsThumbnails") private var showsThumbnails = true
     /// How wide the canvas is beside the settings, which its part of the toolbar is too
     /// (``stripWidth``): the canvas says.
     @State private var canvasWidth: CGFloat = 0
@@ -31,11 +28,12 @@ struct ContentView: View {
     // followed a drag at 8 pictures a second where it can at 30 (#386, and #148 before it). What
     // shows a control reads it in a view of its own (``ShowPicker``, ``SettingsPanel``).
     var body: some View {
+        @Bindable var model = model
         editor
             // For View › Show Thumbnails, while there are photos to show them of. Around
             // ``editor`` rather than in it: with one more modifier there, the type checker gave up
             // on it.
-            .focusedSceneValue(\.showsThumbnails, model.photos.count > 1 ? $showsThumbnails : nil)
+            .focusedSceneValue(\.showsThumbnails, model.photos.count > 1 ? $model.showsThumbnails : nil)
     }
 
     @ViewBuilder private var editor: some View {
@@ -58,8 +56,7 @@ struct ContentView: View {
                 }
             }
             .copyable([model.finishedPhoto].compactMap { $0 })
-            .navigationTitle(model.photo?.name ?? "SpektraMac")
-            .navigationSubtitle(status)
+            .modifier(WindowTitle(status: status))
             .toolbar { windowToolbar }
             // No toolbar background, so the inspector's glass is even to the top: macOS draws one for
             // each column, over the inspector a dark fade behind the tabs. The zoomed photo shows
@@ -152,7 +149,7 @@ struct ContentView: View {
         // would end. Without the toolbar's glass: the thumbnails are the buttons. Between
         // spacers, so in the middle of the room between Print | Film and the buttons: the toolbar
         // puts them against the buttons. Not in a window with no room for them.
-        if showsThumbnails && model.photos.count > 1 && !model.isCropping && stripWidth >= PhotoStrip.narrowest {
+        if model.showsThumbnails && model.photos.count > 1 && !model.isCropping && stripWidth >= PhotoStrip.narrowest {
             ToolbarSpacer(.flexible)
             ToolbarItem {
                 PhotoStrip(model: model, width: stripWidth)
@@ -197,7 +194,7 @@ struct ContentView: View {
             ToolbarSpacer(.fixed)
         }
         // While cropping, in place of Open and of Save and Share, which wait for the crop: Reset, which
-        // keeps all of the photo, and Cancel, which leaves the photo as it was. Both end crop mode.
+        // marks all of the photo again, and Cancel, which ends crop mode with the photo as it was.
         // In one group of glass, spaced as Print and Film are.
         if model.isCropping {
             ToolbarItem {
@@ -335,6 +332,22 @@ struct ContentView: View {
         } else {
             return "Preview, \(photo.previewWidth.formatted()) × \(photo.previewHeight.formatted())"
         }
+    }
+}
+
+/// The window's title and the line under it: the open photo's name and `status`, or, while the
+/// pointer is on one of the strip's thumbnails, that photo's name and its place among them. A
+/// modifier of its own, so a thumbnail the pointer crosses doesn't evaluate the whole window again
+/// (#386).
+private struct WindowTitle: ViewModifier {
+    let status: String
+    @Environment(PhotoModel.self) private var model
+
+    func body(content: Content) -> some View {
+        let hovered = model.hoveredPhoto.flatMap { url in model.photos.firstIndex(of: url).map { (url: url, index: $0) } }
+        content
+            .navigationTitle(hovered?.url.lastPathComponent ?? model.photo?.name ?? "SpektraMac")
+            .navigationSubtitle(hovered.map { "\($0.index + 1) of \(model.photos.count)" } ?? status)
     }
 }
 
