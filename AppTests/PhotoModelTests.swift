@@ -504,7 +504,10 @@ final class PhotoModelTests {
     /// photo turned and passed on the way stays turned, and the one arrived at isn't (#355).
     @Test func photosSteppedThroughQuicklyKeepTheirOwnFraming() async throws {
         let model = try await makeModel()
-        let first = try photo(named: "1.jpg", width: 3000, height: 2000)
+        // In colours of its own: photos of the same bytes share an edit.
+        let first = try photo(named: "1.jpg", width: 3000, height: 2000,
+                              colours: [CGColor(srgbRed: 0.4, green: 0.1, blue: 0.05, alpha: 1),
+                                        CGColor(srgbRed: 0.2, green: 0.7, blue: 0.95, alpha: 1)])
         let second = try photo(named: "2.jpg", width: 3000, height: 2000)
         let third = try photo(named: "3.jpg", width: 3000, height: 2000)
         model.open([first, second, third])
