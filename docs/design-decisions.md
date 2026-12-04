@@ -10,14 +10,15 @@ the reason. The newest first.
 A cache of the thumbnails on disk was suggested, to have them again after a launch. The app keeps
 none: the strip's thumbnails are in memory, up to 64 MB of them.
 
-- macOS keeps Quick Look's thumbnails between launches, which the strip's are of every photo but a
-  camera's RAW file: 56 ms for a 12 MP JPEG the first time and 1–4 ms after, on an M1 Pro.
+- macOS keeps Quick Look's thumbnails between launches, which the strip's are of most photos: 56 ms
+  for a 12 MP JPEG the first time and 1–4 ms after, on an M1 Pro.
 - The strip makes the thumbnails near those in view, not all of a folder's.
 - A cache needs a limit to its size, a way to tell a file that has changed, and a way to clear it.
 
-What this leaves out: a RAW file's thumbnail is made again after each launch, from the preview the
-file holds of itself, or from the photo where it holds none: 55 ms for a 12 MP DNG. Not timed for
-a camera's larger files.
+What this leaves out: some thumbnails are made again after each launch. A RAW file's is the
+preview the file holds of itself, or read from the photo where it holds none: 55 ms for a 12 MP
+DNG, not timed for a camera's larger files. So is a JPEG's where Quick Look gives its camera's
+small preview, with black bands, as of a Canon EOS 250D's: read from the photo, not timed.
 
 ## One Open… command, for photos and folders
 

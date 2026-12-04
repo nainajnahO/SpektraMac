@@ -634,26 +634,28 @@ final class PhotoModel {
     /// `scale` pixels a point: the kept one, or Quick Look's, as Finder's are, which macOS keeps
     /// between launches (56 ms for a 12 MP JPEG the first time and 1–4 ms after, on an M1 Pro).
     /// Read from the photo itself (``ThumbnailMaker``) where Quick Look has none, which it says
-    /// within a few ms, as of an iPhone's photo 836 pixels wide. A camera's RAW file is never
-    /// Quick Look's: of an iPhone's DNG, it gave a thumbnail all black and no failure
-    /// (`QLThumbnailGenerator`, macOS 27.2). Its thumbnail is the preview the file holds of
-    /// itself, where that will do, and else read from the photo too. Nil where neither has one,
-    /// which the Log says, or once its thumbnail has scrolled away.
+    /// within a few ms, as of an iPhone's photo 836 pixels wide, or where Quick Look's won't do
+    /// (``ThumbnailMaker/fits(_:pixels:photo:)``). A camera's RAW file is never Quick Look's: of
+    /// an iPhone's DNG, it gave a thumbnail all black and no failure (`QLThumbnailGenerator`,
+    /// macOS 27.2). Its thumbnail is the preview the file holds of itself, where that will do,
+    /// and else read from the photo too. Nil where neither has one, which the Log says, or once
+    /// its thumbnail has scrolled away.
     func thumbnail(of url: URL, side: CGFloat, scale: CGFloat) async -> CGImage? {
         if let kept = keptThumbnail(of: url) {
             return kept
         }
         var image: CGImage?
+        let pixels = Int((side * scale).rounded(.up))
         let isRAW = UTType(filenameExtension: url.pathExtension)?.conforms(to: .rawImage) == true
         if !isRAW {
-            image = await Self.quickLookThumbnail(of: url, side: side, scale: scale)
+            image = await Self.quickLookThumbnail(of: url, side: side, scale: scale, pixels: pixels)
             if image == nil, !Task.isCancelled {
                 // For Console alone: a folder of such photos would fill the Log.
-                logger.notice("Quick Look has no thumbnail of \(url.lastPathComponent, privacy: .public)")
+                logger.notice("Quick Look has no thumbnail of \(url.lastPathComponent, privacy: .public) that will do")
             }
         }
         if image == nil {
-            image = await thumbnailMaker.thumbnail(of: url, pixels: Int((side * scale).rounded(.up)), fromItsPreview: isRAW)
+            image = await thumbnailMaker.thumbnail(of: url, pixels: pixels, fromItsPreview: isRAW)
         }
         guard let image else {
             if !Task.isCancelled {
@@ -665,10 +667,10 @@ final class PhotoModel {
         return image
     }
 
-    /// Quick Look's thumbnail of `url`, or nil where it has none. A thumbnail scrolled away takes
-    /// its request back, which the async call alone doesn't: flung through, a long strip's
-    /// requests would be made ahead of those in view.
-    nonisolated private static func quickLookThumbnail(of url: URL, side: CGFloat, scale: CGFloat) async -> CGImage? {
+    /// Quick Look's thumbnail of `url`, `pixels` on its longer side, or nil where it has none that
+    /// will do. A thumbnail scrolled away takes its request back, which the async call alone
+    /// doesn't: flung through, a long strip's requests would be made ahead of those in view.
+    nonisolated private static func quickLookThumbnail(of url: URL, side: CGFloat, scale: CGFloat, pixels: Int) async -> CGImage? {
         // Shared with the handler below, which another thread calls: taking a request back is
         // for a thread other than the one that made it.
         nonisolated(unsafe) let request = QLThumbnailGenerator.Request(
@@ -676,12 +678,18 @@ final class PhotoModel {
             // The thumbnail alone: asked for any, Quick Look gives the file's icon for a photo
             // it has no thumbnail of.
             representationTypes: .thumbnail)
-        return await withTaskCancellationHandler {
-            guard !Task.isCancelled else { return nil }
+        let thumbnail = await withTaskCancellationHandler {
+            guard !Task.isCancelled else { return nil as CGImage? }
             return try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: request).cgImage
         } onCancel: {
             QLThumbnailGenerator.shared.cancel(request)
         }
+        // Of a JPEG that holds its camera's preview, Quick Look can give that: of a Canon EOS
+        // 250D's, 160 × 120 pixels with black bands above and below, where 180 were asked for
+        // (macOS 27.2).
+        guard let thumbnail, let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              ThumbnailMaker.fits(thumbnail, pixels: pixels, photo: source) else { return nil }
+        return thumbnail
     }
 
     @ObservationIgnored private let thumbnailMaker = ThumbnailMaker()
@@ -698,13 +706,12 @@ final class PhotoModel {
         /// for a 12 MP DNG on an M1 Pro. Nil for none, or for a thumbnail scrolled away before its
         /// turn.
         ///
-        /// `fromItsPreview` takes the preview the file holds of itself instead, where it will do,
-        /// which needs only that part of the file read: for a camera's RAW files, 25–50 MB each
-        /// and often on a server (0.14 s each for six RAF files on one, as measured in #355). It
-        /// won't do if it's smaller than asked for, as a JPEG's of 160 pixels, or not the photo's
-        /// shape within a twentieth: padded with black bands, or turned otherwise. ImageIO makes
-        /// one from the photo where the file holds none, as an iPhone's DNG, in the 55 ms.
-        /// Not tried on a camera's RAF, ARW or NEF file: there was none to try.
+        /// `fromItsPreview` takes the preview the file holds of itself instead, where it will do
+        /// (``fits(_:pixels:photo:)``), which needs only that part of the file read: for a
+        /// camera's RAW files, 25–50 MB each and often on a server (0.14 s each for six RAF files
+        /// on one, as measured in #355). ImageIO makes one from the photo where the file holds
+        /// none, as an iPhone's DNG, in the 55 ms. Not tried on a camera's RAF, ARW or NEF file:
+        /// there was none to try.
         func thumbnail(of url: URL, pixels: Int, fromItsPreview: Bool) -> CGImage? {
             guard !Task.isCancelled, let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
             var options: [CFString: Any] = [
@@ -713,19 +720,26 @@ final class PhotoModel {
             ]
             if fromItsPreview,
                let preview = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary),
-               max(preview.width, preview.height) >= pixels,
-               let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-               let width = properties[kCGImagePropertyPixelWidth] as? Double,
-               let height = properties[kCGImagePropertyPixelHeight] as? Double, width > 0, height > 0 {
-                // Exif's orientations from 5 lie on a side.
-                let isOnItsSide = (properties[kCGImagePropertyOrientation] as? Int ?? 1) >= 5
-                let shape = isOnItsSide ? height / width : width / height
-                if abs(Double(preview.width) / Double(preview.height) / shape - 1) < 0.05 {
-                    return preview
-                }
+               Self.fits(preview, pixels: pixels, photo: source) {
+                return preview
             }
             options[kCGImageSourceCreateThumbnailFromImageAlways] = true
             return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+        }
+
+        /// Whether `thumbnail` will do for the photo `source` reads, `pixels` on its longer side:
+        /// not if it's smaller, as a camera's preview of 160 pixels, or not the photo's shape
+        /// within a twentieth, padded with black bands or turned otherwise. Reads the photo's
+        /// size, not its image.
+        nonisolated static func fits(_ thumbnail: CGImage, pixels: Int, photo source: CGImageSource) -> Bool {
+            guard max(thumbnail.width, thumbnail.height) >= pixels,
+                  let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+                  let width = properties[kCGImagePropertyPixelWidth] as? Double,
+                  let height = properties[kCGImagePropertyPixelHeight] as? Double, width > 0, height > 0 else { return false }
+            // Exif's orientations from 5 lie on a side.
+            let isOnItsSide = (properties[kCGImagePropertyOrientation] as? Int ?? 1) >= 5
+            let shape = isOnItsSide ? height / width : width / height
+            return abs(Double(thumbnail.width) / Double(thumbnail.height) / shape - 1) < 0.05
         }
     }
 
