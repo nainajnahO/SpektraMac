@@ -241,6 +241,38 @@ final class SpektraMacUITests: XCTestCase {
         XCTAssertFalse(app.windows["main"].sliders["Photos"].exists, "no strip with one photo")
     }
 
+    /// A click on a thumbnail opens its photo and leaves the strip where it is, with the thumbnail
+    /// under the pointer: gliding to it at the click, the strip took it from under the pointer.
+    /// Once the pointer has left, the strip glides to it (#355).
+    @MainActor func testClickedThumbnailStaysUnderThePointer() throws {
+        // More than the strip has room for, so it scrolls.
+        try launch(photos: 30)
+        defer { quit() }
+        waitForRender()
+        let window = app.windows["main"]
+        // The strip's slider is as wide as all the thumbnails, and moves with them. The scroll view
+        // around it is the part of them in view.
+        let strip = window.sliders["Photos"]
+        let inView = window.toolbars.scrollViews.firstMatch
+        XCTAssert(strip.waitForExistence(timeout: 10), "the strip with 30 photos")
+        XCTAssertGreaterThan(strip.frame.width, inView.frame.width, "more thumbnails than in view")
+        XCTAssertEqual(strip.frame.minX, inView.frame.minX, accuracy: 1, "at its start, on the first photo")
+
+        // The fourth thumbnail, right of the middle: they're 36 points wide and 4 apart.
+        let fourth = strip.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 18 + 3 * 40, dy: 18))
+        fourth.hover()
+        Thread.sleep(forTimeInterval: 1)
+        fourth.click()
+        XCTAssertNotNil(value(of: strip) { $0 == 4 }, "the click opens the fourth photo, at \(strip.value ?? "none")")
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertEqual(strip.frame.minX, inView.frame.minX, accuracy: 1, "the strip stays, the thumbnail under the pointer")
+
+        window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)).hover()
+        Thread.sleep(forTimeInterval: 1.5)
+        XCTAssertEqual(strip.frame.minX + 18 + 3 * 40, inView.frame.midX, accuracy: 1,
+                       "the strip glides to the photo clicked once the pointer has left")
+    }
+
     // MARK: Undo
 
     /// Edit › Undo names the change, and is greyed out once there's nothing left to undo.

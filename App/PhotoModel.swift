@@ -700,7 +700,7 @@ final class PhotoModel {
     /// goes on, and no thumbnail is made after them (macOS 27.2). On eight threads of their own
     /// they do finish, as up to four on Swift's do, and the photo opening and its original are
     /// read beside these.
-    private actor ThumbnailMaker {
+    actor ThumbnailMaker {
         /// `url` upright, its longer side `pixels`: ImageIO's reading of the photo itself, as for
         /// the original (``PhotoModel/decodeOriginal(contentsOf:)``). 5–30 ms for a JPEG and 55 ms
         /// for a 12 MP DNG on an M1 Pro. Nil for none, or for a thumbnail scrolled away before its
