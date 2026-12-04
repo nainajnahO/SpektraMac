@@ -60,6 +60,19 @@ what's set and what Undo is called. Each test keeps its settings in its own temp
 of File › Open Recent, so a run leaves yours as they were. The app's window opens while they run. What they can't see,
 such as what's on screen or how a drag feels, a pull request still says you tried in the app.
 
+To run the engine's tests and the app's, not the UI tests below, and be sure every test ran:
+
+```sh
+tools/test.sh
+```
+
+`swift test` calls a run passed with tests cancelled, as the parity tests are without their reference data (a test
+with arguments shows as passed even when each of its cases was), and `xcodebuild test` does when its filter matches
+nothing. The script fails on both, naming the tests: it sets `SPEKTRA_GOLDEN_REQUIRED`, with which a parity test
+missing its data fails instead of being skipped. In a worktree, which has no `golden/`, it reads the main checkout's.
+It prints only what failed and what didn't run, keeps the full logs in the folder it names, and deletes the Debug app
+the run built, so that copy doesn't show in Spotlight or Finder's Open With.
+
 ### UI tests
 
 The same command also runs the UI tests, in `UITests/`. They drive the app as a person does, through its
@@ -71,6 +84,8 @@ test. To run only them:
 ```sh
 xcodebuild test -project SpektraMac.xcodeproj -scheme SpektraMac -destination 'platform=macOS' -only-testing:SpektraMacUITests
 ```
+
+`tools/test.sh --ui` runs them along with the others.
 
 They take over the screen for about four minutes, so run them when you can leave the Mac alone. macOS lets a test drive
 an app only in Automation Mode, and by default turning it on asks for an administrator's password each time. Once, in
