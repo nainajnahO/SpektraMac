@@ -39,7 +39,8 @@ final class PhotoModel {
         let wholeWidth: Int
         let wholeHeight: Int
         /// How that's turned and cropped, the crop in whole pixels. The photo's own, apart from the
-        /// controls: no preset or film's defaults has a framing, and the next photo opens whole.
+        /// controls: no preset or film's defaults has a framing, and the next photo opens whole
+        /// unless it was left framed (``PhotoModel/leftAs``).
         var framing = Framing.whole
 
         /// All of it, in its own pixels.
@@ -341,7 +342,9 @@ final class PhotoModel {
         didSet { defaults.set(showsThumbnails, forKey: Self.showsThumbnailsKey) }
     }
     private static let showsThumbnailsKey = "showsThumbnails"
-    /// The one of ``photos`` asked for last: open, or still opening.
+    /// The one of ``photos`` asked for last, which the strip marks: open, still opening, or one
+    /// that didn't open, with the photo before it still the open one. The arrow keys go on from
+    /// it, so past a photo that can't be opened.
     private(set) var selectedPhoto: URL?
     /// The one of ``photos`` whose thumbnail the pointer is on in the strip (``PhotoStrip``): the
     /// window's title names it, in place of the open one. Nil while the pointer is elsewhere.
@@ -394,7 +397,8 @@ final class PhotoModel {
     /// Opens the photos at `urls` together, in place of those open: each a photo, or a folder,
     /// which stands for the images directly in it. The first in the order chosen opens
     /// (``photoOrder``), or of a folder's the one open last (``lastPhotos``), and the others wait
-    /// in ``photos`` to be chosen. Where there's none to open, those open stay.
+    /// in ``photos`` to be chosen. Where there's none to open, or the one opened alone can't be,
+    /// those open stay.
     func open(_ urls: [URL]) {
         guard !urls.isEmpty else { return }
         // Files and folders from the Open panel and Open Recent are security-scoped; dropped ones
@@ -415,10 +419,6 @@ final class PhotoModel {
                     return
                 }
                 isFindingPhotos = false
-                accessed.forEach { $0.stopAccessingSecurityScopedResource() }
-                accessed = scoped
-                photos = found
-                photosOpened += 1
                 if found.count > 1 {
                     note("Found \(found.count) photos")
                 }
@@ -434,15 +434,33 @@ final class PhotoModel {
                 let start = found.first {
                     !urls.contains($0) && last[$0.deletingLastPathComponent().path(percentEncoded: false)] == $0.lastPathComponent
                 } ?? found[0]
-                load(start, notesRecent: urls.contains(start))
+                // Several take the place of those open at once, for the strip to show. One alone
+                // does once it has opened: a file that can't be leaves those open as they were.
+                if found.count > 1 {
+                    replacePhotos(with: found, readUnder: scoped)
+                    load(start, notesRecent: urls.contains(start))
+                } else {
+                    load(start, notesRecent: urls.contains(start), aloneUnder: scoped)
+                }
             } catch {
                 scoped.forEach { $0.stopAccessingSecurityScopedResource() }
                 guard generation == opensStarted else { return }
                 isLoading = false
                 isFindingPhotos = false
+                // A photo still opening was dropped for this open: the strip marks the open one.
+                selectedPhoto = photo?.url
                 fail("Couldn't open \(urls.count == 1 ? "“\(urls[0].lastPathComponent)”" : "the photos")", error, alert: true)
             }
         }
+    }
+
+    /// Puts `found` in place of the photos open, read under `access`, which is kept until the
+    /// next take their place.
+    private func replacePhotos(with found: [URL], readUnder access: [URL]) {
+        accessed.forEach { $0.stopAccessingSecurityScopedResource() }
+        accessed = access
+        photos = found
+        photosOpened += 1
     }
 
     /// A folder with no photo to open.
@@ -566,6 +584,17 @@ final class PhotoModel {
     /// Opens `url`, one of ``photos``, unless it's the one asked for last.
     func choose(_ url: URL) {
         guard canChoosePhoto, url != selectedPhoto else { return }
+        go(to: url)
+    }
+
+    /// Opens `url`, one of ``photos``. The open photo, gone back to from one that didn't open, is
+    /// there already: the strip's mark alone goes back to it.
+    private func go(to url: URL) {
+        guard url != photo?.url || isLoading else {
+            selectedPhoto = url
+            errorMessage = nil
+            return
+        }
         load(url, notesRecent: false)
     }
 
@@ -583,7 +612,7 @@ final class PhotoModel {
     /// newest asked for is the one that shows, so an arrow key can be held down.
     func step(by offset: Int) {
         if let url = photo(steppedBy: offset) {
-            load(url, notesRecent: false)
+            go(to: url)
         }
     }
 
@@ -706,7 +735,10 @@ final class PhotoModel {
     /// 16-bit TIFF can take seconds, a JPEG chosen after it a moment), and one the engine is
     /// already opening shows until the later one replaces it. "Opening…" stays until the newest is
     /// done. With `notesRecent`, the photo goes to the top of ``recentPhotos``.
-    private func load(_ url: URL, notesRecent: Bool) {
+    ///
+    /// `aloneUnder` is for a photo opened alone, with the access it's read under: it takes the
+    /// place of ``photos`` once it has opened, and leaves them as they were if it can't.
+    private func load(_ url: URL, notesRecent: Bool, aloneUnder access: [URL]? = nil) {
         // The open photo's framing is as it was, should this one fail to open.
         cancelCropping()
         selectedPhoto = url
@@ -724,6 +756,10 @@ final class PhotoModel {
                     isLoading = false
                 }
             }
+            // Kept once the photo has taken the others' place (``replacePhotos(with:readUnder:)``):
+            // ended here if it didn't open, or another was asked for first.
+            var access = access
+            defer { access?.forEach { $0.stopAccessingSecurityScopedResource() } }
             do {
                 let engine = try await makingEngine.value
                 let (image, metadata, key) = try await Task.detached(priority: .userInitiated) {
@@ -752,15 +788,31 @@ final class PhotoModel {
                 // back to, as it is now: it may have changed while this one opened.
                 undoManager?.removeAllActions()
                 undoManager?.disableUndoRegistration()
+                // A menu open across the opening has the photo left showing what its pointer is
+                // on: it's left as it was before the menu. A slider held has changed it.
+                if let before = editBeforeChange, !isAdjusting {
+                    edit = before
+                }
                 keepEdit()
                 edit = leftAs[key]?.edit ?? Edit(controls: controls)
                 undoManager?.enableUndoRegistration()
+                // What's held or open goes on with this photo, and undoes to how it opened: not to
+                // the edit of the photo left.
+                if editBeforeChange != nil {
+                    editBeforeChange = edit
+                }
                 askedFraming = framing
                 openedAs = LeftAs(edit: edit, framing: framing)
                 photo = Photo(url: url, key: key, width: opened.width, height: opened.height,
                               previewWidth: opened.previewWidth, previewHeight: opened.previewHeight,
                               metering: opened.metering, meteringOverlays: opened.meteringOverlays,
                               wholeWidth: opened.wholeWidth, wholeHeight: opened.wholeHeight, framing: framing)
+                // Unless others were opened while the engine opened this one: it shows until
+                // theirs does, and they stay.
+                if let alone = access, generation == opensStarted {
+                    replacePhotos(with: [url], readUnder: alone)
+                    access = nil
+                }
                 note("Opened \(url.lastPathComponent) (\(opened.width) × \(opened.height))")
                 // By the photo's own path, as ``open(_:)`` looks for it.
                 lastPhotos[url.deletingLastPathComponent().path(percentEncoded: false)] = url.lastPathComponent
@@ -772,8 +824,11 @@ final class PhotoModel {
             } catch {
                 // A photo chosen since says how it went instead.
                 guard generation == opensStarted else { return }
-                // The strip marks the open photo again.
-                selectedPhoto = photo?.url
+                // The strip's mark stays on it, if it's one of those open: the arrow keys go on
+                // from it. A photo opened alone isn't, and the mark goes back to the open one.
+                if !photos.contains(url) {
+                    selectedPhoto = photo?.url
+                }
                 fail("Couldn't open “\(url.lastPathComponent)”", error, alert: true)
             }
         }
@@ -789,7 +844,8 @@ final class PhotoModel {
     }
 
     /// Keeps how the open photo is left (``leftAs``), unless it's as it opened with nothing kept:
-    /// one only looked at. In ``editsFile`` at once, not as the app quits: it may not get to.
+    /// one only looked at. Called as the photo is left, once the next has opened, and as the app
+    /// quits, and written to ``editsFile`` then: each photo's as it's left, not all at the quit.
     func keepEdit() {
         guard let photo else { return }
         let left = LeftAs(edit: edit, framing: askedFraming)

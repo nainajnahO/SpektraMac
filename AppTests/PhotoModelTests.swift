@@ -530,6 +530,96 @@ final class PhotoModelTests {
         #expect(model.photo?.width == 2000 && model.photo?.height == 3000)
     }
 
+    /// A photo that can't be opened, stepped onto, keeps the strip's mark, so the arrow keys go on
+    /// past it, and back to the open photo without opening it again. One opened alone leaves the
+    /// photos open as they were (#389).
+    @Test func photoThatWontOpenIsSteppedPast() async throws {
+        let model = try await makeModel()
+        let first = try photo(named: "1.jpg", width: 300, height: 200)
+        let broken = folder.appending(path: "2.jpg")
+        try Data("Not a photo".utf8).write(to: broken)
+        let third = try photo(named: "3.jpg", width: 300, height: 200)
+        model.open([first, broken, third])
+        try await until { !model.isLoading }
+        #expect(model.photos == [first, broken, third] && model.photo?.name == "1.jpg")
+
+        model.step(by: 1)
+        try await until { !model.isLoading }
+        #expect(model.failure?.title == "Couldn't open “2.jpg”.")
+        #expect(model.selectedPhoto == broken && model.photo?.name == "1.jpg")
+        model.failure = nil
+        model.step(by: 1)
+        try await until { !model.isLoading }
+        #expect(model.selectedPhoto == third && model.photo?.name == "3.jpg")
+
+        model.step(by: -1)
+        try await until { !model.isLoading }
+        #expect(model.selectedPhoto == broken && model.photo?.name == "3.jpg")
+        model.failure = nil
+        let start = model.log.count
+        model.step(by: 1)
+        #expect(!model.isLoading && messages(of: model, since: start).isEmpty)
+        #expect(model.selectedPhoto == third && model.errorMessage == nil)
+
+        let alone = folder.appending(path: "4.jpg")
+        try Data("Not a photo either".utf8).write(to: alone)
+        model.open(alone)
+        try await until { !model.isLoading }
+        #expect(model.failure?.title == "Couldn't open “4.jpg”.")
+        #expect(model.photos == [first, broken, third] && model.photo?.name == "3.jpg")
+        #expect(model.selectedPhoto == third)
+    }
+
+    /// A menu open as the photo asked for opens: what its pointer showed on the photo left isn't
+    /// kept, and Undo, once a choice is made, sets the new photo back to how it opened, not to the
+    /// edit of the photo left (#389).
+    @Test func menuOpenAsAPhotoOpensKeepsEachPhotosEdit() async throws {
+        let (model, undoManager) = try await modelWithTwoEditedPhotos()
+        let grainSize = model.controls.grainSize
+
+        model.step(by: 1)
+        // The menu opens, and its pointer goes over a choice, before the photo has opened.
+        event(undoManager) {
+            model.beginChange()
+            model.controls.grainSize = 0.9
+        }
+        try await until { !model.isLoading }
+        #expect(model.photo?.name == "2.jpg" && model.exposureEV == -1)
+        event(undoManager) {
+            model.controls.grainSize = 0.7
+            model.endChange()
+        }
+        undoManager.undo()
+        #expect(model.exposureEV == -1 && model.controls.grainSize == grainSize)
+
+        model.step(by: -1)
+        try await until { !model.isLoading }
+        #expect(model.exposureEV == 1.5 && model.controls.grainSize == grainSize)
+    }
+
+    /// A slider held as the photo asked for opens: what it changed before is the photo left's, and
+    /// what it changes after the new one's, which Undo sets back to how it opened, not to the edit
+    /// of the photo left (#389).
+    @Test func sliderHeldAsAPhotoOpensKeepsEachPhotosEdit() async throws {
+        let (model, undoManager) = try await modelWithTwoEditedPhotos()
+        let grainSize = model.controls.grainSize
+
+        model.step(by: 1)
+        event(undoManager) { model.isAdjusting = true }
+        event(undoManager) { model.controls.grainSize = 0.9 }
+        try await until { !model.isLoading }
+        #expect(model.photo?.name == "2.jpg" && model.exposureEV == -1)
+        #expect(model.controls.grainSize == grainSize)
+        event(undoManager) { model.controls.grainSize = 0.7 }
+        event(undoManager) { model.isAdjusting = false }
+        undoManager.undo()
+        #expect(model.exposureEV == -1 && model.controls.grainSize == grainSize)
+
+        model.step(by: -1)
+        try await until { !model.isLoading }
+        #expect(model.exposureEV == 1.5 && model.controls.grainSize == 0.9)
+    }
+
     /// In crop mode there's no going to another photo, which would end it with the crop dropped
     /// (#355).
     @Test func cropModeKeepsThePhoto() async throws {
@@ -753,6 +843,28 @@ final class PhotoModelTests {
         try await until { model.log.contains { $0.message.contains("thumbnails in") } }
         #expect(model.log.contains { $0.message.hasPrefix("Rendered screen size (400 × ") })
         return model
+    }
+
+    /// A model with two photos open, each with an exposure of its own, the first open: 1.5 and -1.
+    /// The exposure is what doesn't carry over from one photo to the next.
+    private func modelWithTwoEditedPhotos() async throws -> (PhotoModel, UndoManager) {
+        let model = try await makeModel()
+        let undoManager = UndoManager()
+        undoManager.groupsByEvent = false
+        model.undoManager = undoManager
+        let first = try photo(named: "1.jpg", width: 1200, height: 800)
+        // Not the same file: a photo's edit is kept by its contents.
+        let second = try photo(named: "2.jpg", width: 1000, height: 800)
+        model.open([first, second])
+        try await until { !model.isLoading }
+        event(undoManager) { model.exposureEV = 1.5 }
+        model.step(by: 1)
+        try await until { !model.isLoading }
+        event(undoManager) { model.exposureEV = -1 }
+        model.step(by: -1)
+        try await until { !model.isLoading }
+        #expect(model.photo?.name == "1.jpg" && model.exposureEV == 1.5)
+        return (model, undoManager)
     }
 
     /// A photo of `width` × `height` as a JPEG in the tests' folder, written as Save writes one: a

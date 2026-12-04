@@ -299,10 +299,11 @@ extension Controls {
 
 }
 
-/// A photo's edit: the look, and what's the photo's own. The look carries over from one photo to
-/// the next, and is what a preset, a film's saved defaults and the settings the app quits with
-/// hold. The exposure is the photo's: the app opens each photo at 0, and no look sets it. Undo
-/// goes back through edits. `Codable`, as the app keeps each photo's between launches.
+/// A photo's edit: the look, and what's the photo's own. The look carries over from a photo to
+/// the next one not yet changed, and is what a preset, a film's saved defaults and the settings
+/// the app quits with hold. The exposure is the photo's: the app opens a photo at 0 until it's
+/// changed, and no look sets it. Undo goes back through edits. `Codable`, as the app keeps each
+/// changed photo's between launches.
 public struct Edit: Sendable, Hashable, Codable {
     /// The look.
     public var controls: Controls
