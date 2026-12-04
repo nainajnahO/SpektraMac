@@ -3,6 +3,33 @@
 Why SpektraMac is the way it is, where the code doesn't say: what was considered and left out, and
 the reason. The newest first.
 
+## A folder knows its last photo by its path
+
+4 December 2026 · [#388](https://github.com/nainajnahO/SpektraMac/issues/388)
+
+A folder opens on the photo of it that was open last, found by the folder's path. A share that
+comes back under another path, or a folder renamed or moved, opens on its first photo instead.
+Accepted: the edits are kept by the files' contents, so none is lost, and the photo is a click
+away on the strip.
+
+- Knowing the folder at another path takes a bookmark of each folder, or a match by its name,
+  which can take another folder of the same name for it.
+
+## No Quick Look step for a RAW file's thumbnail
+
+4 December 2026 · [#355](https://github.com/nainajnahO/SpektraMac/issues/355)
+
+Quick Look was suggested for a RAW file whose own preview won't do, before the thumbnail is read
+from the photo. A RAW file's thumbnail is its camera's preview, or else read from the photo.
+
+- Of nine cameras' sample RAW files (raw.pixls.us: Fujifilm, Sony, Nikon, Canon, Panasonic,
+  Olympus, four of them in a crop mode), eight had a preview that would do, in 8–70 ms.
+- Of an iPhone's DNG, Quick Look gives a thumbnail all black, and no failure.
+
+What this leaves out: a RAW file whose preview isn't the photo's shape is read from the photo, of
+the nine an Olympus E-M10 Mark IV's in 16:9, with a 4:3 preview: 252 ms on an M1 Pro, where Quick
+Look's took 65 ms, and on a server all of the file.
+
 ## No thumbnail cache of the app's own
 
 2 December 2026 · [#355](https://github.com/nainajnahO/SpektraMac/issues/355)
