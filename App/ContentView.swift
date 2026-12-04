@@ -218,12 +218,7 @@ struct ContentView: View {
             ToolbarItemGroup {
                 Button("Open…", systemImage: "folder") { model.isImporting = true }
                 // Save and Share under one button: the thumbnails have the room they took.
-                Menu("More", systemImage: "ellipsis") {
-                    Button("Save…", systemImage: "square.and.arrow.down") { model.save() }
-                        .disabled(!model.canSave)
-                    shareButton
-                }
-                .menuIndicator(.hidden)
+                MoreButton(model: model)
             }
         }
     }
@@ -300,17 +295,6 @@ struct ContentView: View {
     /// Whether the alert shows: while there's a failure, which dismissing it clears.
     private var showsFailure: Binding<Bool> {
         Binding { model.failure != nil } set: { shows in if !shows { model.failure = nil } }
-    }
-
-    /// Share, under the toolbar's … button: the finished photo, or greyed out in its place without
-    /// a photo.
-    @ViewBuilder private var shareButton: some View {
-        if let finished = model.finishedPhoto {
-            ShareLink(item: finished, preview: SharePreview(finished.name))
-        } else {
-            Button("Share", systemImage: "square.and.arrow.up") {}
-                .disabled(true)
-        }
     }
 
     /// What the app is doing, else the last error (until a photo is opened), else what the canvas
@@ -1493,6 +1477,77 @@ nonisolated private struct Brightness {
     func at(_ point: CGPoint) -> Double? {
         guard (0..<1).contains(point.x), (0..<1).contains(point.y) else { return nil }
         return Double(values[Int(point.y * Double(height)) * width + Int(point.x * Double(width))]) / 255
+    }
+}
+
+/// The toolbar's … button, with Save… and Share under it. The toolbar's own button, and AppKit's
+/// menu dropped from it: SwiftUI's `Menu` gives assistive apps no press action (macOS 27.2), so
+/// VoiceOver couldn't open it and the accessibility audit failed it, as it did the Curve menu
+/// (#314).
+private struct MoreButton: View {
+    let model: PhotoModel
+    @State private var menu = MoreMenu()
+
+    var body: some View {
+        Button("More", systemImage: "ellipsis") { menu.popUp(for: model) }
+            .background(MenuAnchor(menu: menu))
+    }
+
+    /// An empty view behind the button, in AppKit, for the menu to drop from.
+    private struct MenuAnchor: NSViewRepresentable {
+        let menu: MoreMenu
+
+        func makeNSView(context: Context) -> NSView {
+            let view = NSView()
+            menu.anchor = view
+            return view
+        }
+
+        func updateNSView(_ view: NSView, context: Context) {}
+    }
+}
+
+/// The … button's menu: Save…, and Share… with the finished photo, rendered only once what it's
+/// shared with asks for it, as Copy's is.
+private final class MoreMenu: NSObject {
+    /// The view the menu drops from (``MoreButton``).
+    weak var anchor: NSView?
+    private weak var model: PhotoModel?
+    /// The share sheet, kept while it shows. Shown from the button: macOS's own Share item
+    /// (`standardShareMenuItem`) put it over the toolbar's left, away from the button (macOS 27.2).
+    private var sharing: NSSharingServicePicker?
+
+    func popUp(for model: PhotoModel) {
+        guard let anchor else { return }
+        self.model = model
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        let save = NSMenuItem(title: "Save…", action: #selector(save), keyEquivalent: "")
+        save.target = self
+        save.image = NSImage(systemSymbolName: "square.and.arrow.down", accessibilityDescription: nil)
+        save.isEnabled = model.canSave
+        menu.addItem(save)
+        let share = NSMenuItem(title: "Share…", action: #selector(share), keyEquivalent: "")
+        share.target = self
+        share.image = NSImage(systemSymbolName: "square.and.arrow.up", accessibilityDescription: nil)
+        share.isEnabled = model.finishedPhoto != nil
+        menu.addItem(share)
+        // Under the button's left edge, as a pull-down menu drops. Returns once the menu closes.
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: anchor.isFlipped ? anchor.bounds.maxY + 6 : -6), in: anchor)
+    }
+
+    @objc private func save() {
+        model?.save()
+    }
+
+    @objc private func share() {
+        guard let anchor, let finished = model?.finishedPhoto else { return }
+        let provider = NSItemProvider()
+        provider.register(finished)
+        provider.suggestedName = finished.name
+        let picker = NSSharingServicePicker(items: [provider])
+        picker.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: anchor.isFlipped ? .maxY : .minY)
+        sharing = picker
     }
 }
 

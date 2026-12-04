@@ -185,11 +185,11 @@ final class SpektraMacUITests: XCTestCase {
 
     // MARK: Several photos
 
-    /// Photos opened together have a strip of thumbnails over the foot of the photo, a slider named Photos to
+    /// Photos opened together have a strip of thumbnails in the toolbar, a slider named Photos to
     /// accessibility: View › Next Photo and → on the photo go to the next, a click on a thumbnail
-    /// opens its photo, and the chevron over the strip hides it, as View › Show Thumbnails shows it
-    /// again. Under the pointer the thumbnails grow up over the foot of the canvas. Crop mode has
-    /// no strip, and neither has a photo opened alone (#355).
+    /// opens its photo, and View › Show Thumbnails hides the strip and shows it again. Under the
+    /// pointer the thumbnails grow down over the photo, and the window's title names the one under
+    /// it. Crop mode has no strip, and neither has a photo opened alone (#355).
     @MainActor func testPhotosOpenedTogetherHaveAStrip() throws {
         do {
             try launch(photos: 3)
@@ -213,35 +213,32 @@ final class SpektraMacUITests: XCTestCase {
             waitForRender()
 
             // The thumbnails are 36 points wide, 4 apart, in the middle of the strip: the first is
-            // 40 points left of the second. Over the strip, as high again as it is, there's the
-            // foot of the canvas, and with the pointer on a thumbnail, the top of that one, grown.
+            // 40 points left of the second. Under the strip, as high again as it is, there's the
+            // top of the canvas, and with the pointer on a thumbnail, the foot of that one, grown.
             let first = strip.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).withOffset(CGVector(dx: -40, dy: 0))
-            let overTheStrip = strip.frame.offsetBy(dx: 0, dy: -strip.frame.height)
-            let alone = try pixels(of: window, in: overTheStrip)
+            let underTheStrip = strip.frame.offsetBy(dx: 0, dy: strip.frame.height)
+            let alone = try pixels(of: window, in: underTheStrip)
             first.hover()
             Thread.sleep(forTimeInterval: 1)
-            XCTAssertNotEqual(try pixels(of: window, in: overTheStrip), alone, "the thumbnails grow under the pointer")
+            XCTAssertNotEqual(try pixels(of: window, in: underTheStrip), alone, "the thumbnails grow under the pointer")
+            XCTAssert(shows("UI Test Photo 1.jpg"), "the title names the thumbnail under the pointer")
             first.click()
-            XCTAssert(shows("UI Test Photo 1.jpg"), "a click on the first thumbnail opens its photo")
-            XCTAssertNotNil(value(of: strip) { $0 == 1 }, "the first photo open again, at \(strip.value ?? "none")")
+            XCTAssertNotNil(value(of: strip) { $0 == 1 }, "a click on the first thumbnail opens its photo, at \(strip.value ?? "none")")
 
-            window.buttons["Hide Thumbnails"].click()
-            XCTAssert(strip.waitForNonExistence(timeout: 5), "the chevron hides the strip")
-            XCTAssert(window.buttons["Show Thumbnails"].exists, "the chevron stays, to show it again")
+            chooseFromViewMenu("Show Thumbnails")
+            XCTAssert(strip.waitForNonExistence(timeout: 5), "View › Show Thumbnails hides the strip")
             chooseFromViewMenu("Next Photo")
             XCTAssert(shows("UI Test Photo 2.jpg"), "View › Next Photo with the strip hidden")
             chooseFromViewMenu("Show Thumbnails")
-            XCTAssert(strip.waitForExistence(timeout: 5), "View › Show Thumbnails shows the strip")
+            XCTAssert(strip.waitForExistence(timeout: 5), "View › Show Thumbnails shows it again")
 
             waitForRender()
             app.typeKey("k", modifierFlags: .command)
             XCTAssert(strip.waitForNonExistence(timeout: 10), "no strip in crop mode")
-            XCTAssertFalse(window.buttons["Hide Thumbnails"].exists, "no chevron in crop mode")
         }
         try launch()
         defer { quit() }
         XCTAssertFalse(app.windows["main"].sliders["Photos"].exists, "no strip with one photo")
-        XCTAssertFalse(app.windows["main"].buttons["Hide Thumbnails"].exists, "no chevron with one photo")
     }
 
     // MARK: Undo
