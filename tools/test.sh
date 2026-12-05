@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
 # Runs SpektraMac's tests and fails unless every one of them ran and passed: tools/test.sh [--slow].
 #
-# Runs one of the SpektraMac scheme's test plans, which hold each run's settings (CONTRIBUTING.md, Test
-# plans): Fast, the engine's tests and the app's logic tests, or with --slow, Slow, the UI tests, which
-# take over the screen for about five and a half minutes. Fails when a test fails, when a test or one of its arguments
-# was cancelled or skipped, or when a target of the plan ran no test: Xcode calls a run passed with tests
-# skipped, as the parity tests are without their reference data, and says TEST SUCCEEDED when a filter
-# matches nothing. Prints what failed and what didn't run; the full log and the result bundle stay in the
-# folder it names.
+# Runs the SpektraMac scheme's test plans, which hold each run's settings (CONTRIBUTING.md, Test plans):
+# Fast, the engine's tests and the app's logic tests under Metal's validation, or with --slow, Slow, the UI
+# tests, which take over the screen for about five and a half minutes, then Sanitizers, the engine's and
+# the app's tests under Address and Undefined Behavior Sanitizer, ThreadSanitizer, the app's under Thread
+# Sanitizer, and Coverage, the engine's and the app's tests with code coverage, which has to stay over its
+# floor. Fails when a test fails, when a test or one of its arguments was cancelled or skipped, or when a target of a plan ran
+# no test: Xcode calls a run passed with tests skipped, as the parity tests are without their reference
+# data, and says TEST SUCCEEDED when a filter matches nothing. Prints what failed and what didn't run; the
+# full log and the result bundles stay in the folder it names.
 #
 # Then it runs the plan's tests that the branch adds or changes again, until one fails, so that a test
 # that fails one run in five doesn't merge on a lucky run (#401). A test plan repeats every test or none,
@@ -38,13 +40,17 @@ repo=$(cd "$(dirname "$0")/.." && pwd)
 logs=$(mktemp -d)
 status=0
 
-# How often a changed test runs, and how long xcodebuild may take, build included, before it's stopped:
-# a run can hang before its first test, where a plan's time limits don't reach, as every run did while
-# Automation Mode asked for a password, and would hold the lock and leave the status pending. A UI test
-# takes up to a minute, so the Slow plan's changed tests run 5 times rather than 20.
+# The plans a run runs; how often a changed test runs; and how long each xcodebuild may take, build
+# included, before it's stopped: a run can hang before its first test, where a plan's time limits don't
+# reach, as every run did while Automation Mode asked for a password, and would hold the lock and leave the
+# status pending. A UI test takes up to a minute, so the Slow plan's changed tests run 5 times rather than
+# 20. The Sanitizers, ThreadSanitizer and Coverage plans run the logic tests again, and with the Slow plan,
+# as they take several minutes more (#402). They're plans of their own, as a sanitizer build that also
+# counts coverage runs the tests about three times as slowly, and the engine's tests under Thread Sanitizer
+# take over ten minutes.
 case "${1:-}" in
-    --slow) plan=Slow context=gate/slow repetitions=5 limit=2400 ;;
-    "") plan=Fast context=gate/fast repetitions=20 limit=1200 ;;
+    --slow) plans="Slow Sanitizers ThreadSanitizer Coverage" context=gate/slow repetitions=5 limit=2400 ;;
+    "") plans=Fast context=gate/fast repetitions=20 limit=1200 ;;
     *) echo "usage: tools/test.sh [--slow]"; exit 2 ;;
 esac
 
@@ -64,7 +70,7 @@ unchanged() {
 }
 post_status() {
     (cd "$repo" && gh api "repos/{owner}/{repo}/statuses/$commit" -f context="$context" \
-        -f state="$1" -f description="$2" --silent)
+        -f state="$1" -f description="${2:0:140}" --silent)
 }
 commit=$(git -C "$repo" rev-parse HEAD)
 if [[ -n $(git -C "$repo" status --porcelain) ]]; then
@@ -124,69 +130,114 @@ check() {
     fi
 }
 
-echo "The $plan plan's tests"
-run test "$plan"
-check "$plan"
-targets=$(jq -r '.testTargets[] | select(.enabled != false) | .target.name' "$repo/$plan.xctestplan")
-ran=""
-for target in $targets; do
-    count=$(jq --arg target "$target" \
-        '[.testNodes[]?.children[]? | select(.name == $target) | .. | objects | select(.nodeType? == "Test Case")] | length' <<< "$tests")
-    if (( count == 0 )); then
-        echo "No test in $target ran"
-        status=1
-    fi
-    ran+="${ran:+, }$count in $target"
-done
-
-# The functions the branch's changed lines are in, in the test folders: the nearest `func` above each
-# line, or above where lines were removed.
-if (( status == 0 )) && base=$(git -C "$repo" merge-base origin/main HEAD 2> /dev/null); then
-    functions=$(git -C "$repo" diff -U0 "$base" -- Engine/Tests AppTests UITests | awk -v root="$repo" '
-        /^\+\+\+ / { file = substr($0, 7); next }
-        /^@@ / {
-            split(substr($3, 2), range, ",")
-            last = range[1] + (range[2] == "" ? 1 : range[2]) - 1
-            for (line = range[1]; line <= last || line == range[1]; line++) changed[file, line] = 1
-            files[file] = 1
-        }
-        END {
-            for (file in files) {
-                number = 0
-                name = ""
-                while ((getline text < (root "/" file)) > 0) {
-                    number++
-                    if (match(text, /(^|[ \t])func [A-Za-z_][A-Za-z0-9_]*/)) {
-                        name = substr(text, RSTART, RLENGTH)
-                        sub(/.*func /, "", name)
-                    }
-                    if ((file, number) in changed && name != "") print name
-                }
-                close(root "/" file)
+# Runs the plan's tests that the branch adds or changes again, until one fails.
+run_changed_again() {
+    local base functions changed_tests only repeated
+    # The functions the branch's changed lines are in, in the test folders: the nearest `func` above each
+    # line, or above where lines were removed.
+    if base=$(git -C "$repo" merge-base origin/main HEAD 2> /dev/null); then
+        functions=$(git -C "$repo" diff -U0 "$base" -- Engine/Tests AppTests UITests | awk -v root="$repo" '
+            /^\+\+\+ / { file = substr($0, 7); next }
+            /^@@ / {
+                split(substr($3, 2), range, ",")
+                last = range[1] + (range[2] == "" ? 1 : range[2]) - 1
+                for (line = range[1]; line <= last || line == range[1]; line++) changed[file, line] = 1
+                files[file] = 1
             }
-        }' | sort -u)
-    # Those that are tests of the plan, as xcodebuild names them: target/suite/test().
-    changed_tests=$(jq -r --arg functions "$functions" '($functions | split("\n")) as $functions
-        | .testNodes[]?.children[]? | .name as $target | .. | objects | select(.nodeType? == "Test Case")
-        | select((.name | sub("\\(.*"; "")) as $name | any($functions[]; . == $name)) | "\($target)/\(.nodeIdentifier)"' <<< "$tests" | sort -u)
-    if [[ -n $changed_tests ]]; then
-        echo "The tests the branch adds or changes, up to $repetitions times each until one fails:"
-        echo "$changed_tests"
-        only=()
-        while read -r test; do
-            only+=("-only-testing:$test")
-        done <<< "$changed_tests"
-        run test-without-building Repeated "${only[@]}" -run-tests-until-failure -test-iterations "$repetitions"
-        check Repeated
-        # A filter that matches nothing runs nothing, and xcodebuild calls that a success.
-        repeated=$(jq '[.. | objects | select(.nodeType? == "Test Case")] | length' <<< "$tests")
-        if (( repeated == 0 )); then
-            echo "None of them ran again"
+            END {
+                for (file in files) {
+                    number = 0
+                    name = ""
+                    while ((getline text < (root "/" file)) > 0) {
+                        number++
+                        if (match(text, /(^|[ \t])func [A-Za-z_][A-Za-z0-9_]*/)) {
+                            name = substr(text, RSTART, RLENGTH)
+                            sub(/.*func /, "", name)
+                        }
+                        if ((file, number) in changed && name != "") print name
+                    }
+                    close(root "/" file)
+                }
+            }' | sort -u)
+        # Those that are tests of the plan, as xcodebuild names them: target/suite/test().
+        changed_tests=$(jq -r --arg functions "$functions" '($functions | split("\n")) as $functions
+            | .testNodes[]?.children[]? | .name as $target | .. | objects | select(.nodeType? == "Test Case")
+            | select((.name | sub("\\(.*"; "")) as $name | any($functions[]; . == $name)) | "\($target)/\(.nodeIdentifier)"' <<< "$tests" | sort -u)
+        if [[ -n $changed_tests ]]; then
+            echo "The tests the branch adds or changes, up to $repetitions times each until one fails:"
+            echo "$changed_tests"
+            only=()
+            while read -r test; do
+                only+=("-only-testing:$test")
+            done <<< "$changed_tests"
+            run test-without-building Repeated "${only[@]}" -run-tests-until-failure -test-iterations "$repetitions"
+            check Repeated
+            # A filter that matches nothing runs nothing, and xcodebuild calls that a success.
+            repeated=$(jq '[.. | objects | select(.nodeType? == "Test Case")] | length' <<< "$tests")
+            if (( repeated == 0 )); then
+                echo "None of them ran again"
+                status=1
+            fi
+            ran+=", $repeated changed up to ${repetitions}×"
+        fi
+    fi
+}
+
+# The least line coverage, in percent, of the engine's and the app's code, as the Coverage plan measures it:
+# a percent under what each had when the floor was set, rounded down, so that new code comes with tests
+# (#402). The percent leaves room for the lines a run reaches or not by timing, as a render cancelled or not
+# (the app's coverage moved 0.03 % between two runs). Raise a floor as coverage grows; lowering one is the
+# maintainer's call, as for a tolerance (#399).
+coverage_floors="SpektraEngine:95 SpektraMac.app:43"
+check_coverage() {
+    local report floor target least percent coverage=""
+    report=$(xcrun xccov view --report --only-targets --json "$logs/Coverage.xcresult" 2> /dev/null || echo '[]')
+    for floor in $coverage_floors; do
+        target=${floor%:*} least=${floor#*:}
+        percent=$(jq -r --arg target "$target" '.[]? | select(.name == $target) | .lineCoverage * 1000 | floor / 10' <<< "$report")
+        if [[ -z $percent ]]; then
+            echo "No coverage of $target"
+            status=1
+            continue
+        fi
+        if jq -en --argjson percent "$percent" --argjson least "$least" '$percent < $least' > /dev/null; then
+            echo "$target's coverage is $percent %, under its floor of $least %"
             status=1
         fi
-        ran+=", $repeated changed up to ${repetitions}×"
+        coverage+="${coverage:+, }$target $percent %"
+    done
+    echo "Coverage: $coverage"
+    ran+=", coverage: $coverage"
+}
+
+ran=""
+for plan in $plans; do
+    echo "The $plan plan's tests"
+    # The Coverage plan's app is built without the sandbox: sandboxed, it writes its coverage into its
+    # container, which macOS doesn't let xcodebuild read. The other plans test it sandboxed.
+    if [[ $plan == Coverage ]]; then
+        run test "$plan" ENABLE_APP_SANDBOX=NO
+    else
+        run test "$plan"
     fi
-fi
+    check "$plan"
+    targets=$(jq -r '.testTargets[] | select(.enabled != false) | .target.name' "$repo/$plan.xctestplan")
+    for target in $targets; do
+        count=$(jq --arg target "$target" \
+            '[.. | objects | select((.nodeType? // "" | endswith("test bundle")) and .name == $target)
+            | .. | objects | select(.nodeType? == "Test Case")] | length' <<< "$tests")
+        if (( count == 0 )); then
+            echo "No test in $target ran"
+            status=1
+        fi
+        ran+="${ran:+, }$count in $target"
+    done
+    if [[ $plan == Coverage ]]; then
+        check_coverage
+    elif [[ $plan == Fast || $plan == Slow ]] && (( status == 0 )); then
+        run_changed_again
+    fi
+done
 
 products=$(xcodebuild -project "$repo/SpektraMac.xcodeproj" -scheme SpektraMac -configuration Release -showBuildSettings 2> /dev/null 9>&- \
     | awk -F ' = ' '$1 ~ /^ *BUILT_PRODUCTS_DIR$/ && !found { print $2; found = 1 }' || true)

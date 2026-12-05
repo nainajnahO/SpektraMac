@@ -40,12 +40,19 @@ the interface alike.
 Build and run the app as in the README's [Build from source](README.md#build-from-source): macOS 27 or newer,
 Xcode 27, and your own signing team or **Sign to Run Locally**.
 
-The tests run from two test plans of the shared SpektraMac scheme:
+The tests run from five test plans of the shared SpektraMac scheme:
 
 - **Fast**, [`Fast.xctestplan`](Fast.xctestplan), for every pull request: the engine's tests, in `Engine/Tests/`, and
-  the app's logic tests, in `AppTests/`. About a minute once built.
+  the app's logic tests, in `AppTests/`, under Metal's validation. About a minute once built.
 - **Slow**, [`Slow.xctestplan`](Slow.xctestplan), for when you can leave the Mac alone: the UI tests, in `UITests/`.
   About five and a half minutes, and they take over the screen.
+- **Sanitizers**, [`Sanitizers.xctestplan`](Sanitizers.xctestplan), with the Slow plan: the engine's and the app's
+  tests again, under Address and Undefined Behavior Sanitizer (see [Runtime checks](#runtime-checks)). About three
+  minutes.
+- **ThreadSanitizer**, [`ThreadSanitizer.xctestplan`](ThreadSanitizer.xctestplan), with the Slow plan: the app's
+  tests again, under Thread Sanitizer. A few minutes.
+- **Coverage**, [`Coverage.xctestplan`](Coverage.xctestplan), with the Slow plan: the same tests again, measuring how
+  much of the code they run (see [Code coverage](#code-coverage)). About four and a half minutes.
 
 The gate, which every pull request passes before it merges, runs the Fast plan:
 
@@ -53,7 +60,7 @@ The gate, which every pull request passes before it merges, runs the Fast plan:
 tools/test.sh
 ```
 
-To run the Slow plan the same way:
+To run the Slow plan the same way, and the Sanitizers, ThreadSanitizer and Coverage plans after it:
 
 ```sh
 tools/test.sh --slow
@@ -131,9 +138,20 @@ repetitions, sanitizers.
 - **Fast** sets `SPEKTRA_GOLDEN_REQUIRED`, with which a parity test missing its data fails instead of being skipped. It
   gathers no code coverage, which makes the engine's tests about three times as slow, and fails a test that runs longer
   than two minutes.
+  It runs under Metal's API and shader validation (`MTL_DEBUG_LAYER`, `MTL_SHADER_VALIDATION`), and stops at a shader's
+  first fault (`MTL_SHADER_VALIDATION_ABORT_ON_FAULT`), which fails the run.
 - **Slow** gathers no code coverage either, and fails a test that runs longer than five minutes.
+- **Sanitizers** runs its tests under Address and Undefined Behavior Sanitizer, which share a build, and
+  **ThreadSanitizer** under Thread Sanitizer, which can't share one with Address. Neither gathers code coverage, which
+  would make them about three times as slow, and each fails a test that runs longer than ten minutes. Thread
+  Sanitizer runs the app's tests alone, which drive the engine as the app does: the engine's own tests take over ten
+  minutes under it. To run them, `swift test --sanitize=thread` in `Engine/`.
+- **Coverage** gathers the code coverage of every target, and fails a test that runs longer than ten minutes. It
+  can't list the engine and the app: the engine is linked into the app and into its own tests, and once the app's
+  coverage is read, the engine's is left out of the report. `tools/test.sh` builds its app without the App Sandbox:
+  sandboxed, the app writes its coverage into its container, which macOS doesn't let `xcodebuild` read.
 
-Neither repeats a test, nor runs under a sanitizer: the script repeats the tests a branch changes (above).
+None repeats a test: the script repeats the tests a branch changes (above).
 
 Each Swift Testing test names its kind with a tag, declared in its target's `Tags.swift`:
 
@@ -195,27 +213,27 @@ alone, not the windows the app had open, and what's kept per window, such as whi
 ### Runtime checks
 
 The tests check what the engine computes, not how it reaches memory: a read past the end of a value, a data race
-between threads or a shader reading outside a buffer can work on one Mac and fail on another. Before a release, and
-after changing a kernel's arguments (what a `setBytes` passes, or a struct a kernel reads), run the tests under
-Xcode's three runtime checks. Each should pass with no reports:
+between threads or a shader reading outside a buffer can work on one Mac and fail on another. The gate runs them
+under Xcode's runtime checks, and any report fails it:
+
+- **Metal's API and shader validation**, in the Fast plan, on every pull request. A misuse of Metal's API stops the
+  test process, as does a shader's read or write outside its buffer or texture. Under validation, Core Image prints
+  `Error creating PSO for the uber shader: ci_ubershader_r4` about 140 times: that's Core Image's own shader, not the
+  engine's, and expected; it doesn't stop the run.
+- **Address, Undefined Behavior and Thread Sanitizer**, in the Sanitizers and ThreadSanitizer plans, with the Slow. A sanitizer's report stops
+  the test process. Undefined Behavior Sanitizer checks C code, of which the app and the engine have none, so it adds
+  next to nothing; it shares Address Sanitizer's build, so it costs nothing either.
+
+### Code coverage
+
+The Coverage plan measures how much of the engine's code and the app's the tests run, and
+`tools/test.sh --slow` fails when either is under its floor, set in the script: a percent under what each had
+when the floor was set, rounded down, so new code comes with tests, and a line a run reaches or not by timing
+doesn't fail it. Raise a floor as coverage grows. Lowering one is the maintainer's
+call, as loosening a tolerance is. To see each file's coverage, from the result bundle the script names:
 
 ```sh
-# Metal API and shader validation: about a minute
-MTL_SHADER_VALIDATION=1 MTL_DEBUG_LAYER=1 swift test -c release -Xswiftc -enable-testing --package-path Engine
-# Address Sanitizer: about 20 minutes
-swift test --sanitize=address -Xswiftc -enable-testing --package-path Engine
-# Thread Sanitizer: about 20 minutes
-swift test --sanitize=thread -Xswiftc -enable-testing --package-path Engine
-```
-
-The sanitizers build unoptimized, hence the time. Under validation, Core Image prints `Error creating PSO for the uber
-shader: ci_ubershader_r4` about 140 times: that's Core Image's own shader, not the engine's, and expected.
-
-After changing how `PhotoModel`'s tasks share its state, also run the app's tests under Thread Sanitizer, which should
-report nothing:
-
-```sh
-xcodebuild test -project SpektraMac.xcodeproj -scheme SpektraMac -testPlan Fast -destination 'platform=macOS' -only-testing:SpektraMacTests -enableThreadSanitizer YES
+xcrun xccov view --report --files-for-target SpektraMac.app <logs>/Coverage.xcresult
 ```
 
 ### Reference data

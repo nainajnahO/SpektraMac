@@ -36,6 +36,15 @@
          <TestPlanReference
             reference = "container:Slow.xctestplan">
          </TestPlanReference>
+         <TestPlanReference
+            reference = "container:Sanitizers.xctestplan">
+         </TestPlanReference>
+         <TestPlanReference
+            reference = "container:ThreadSanitizer.xctestplan">
+         </TestPlanReference>
+         <TestPlanReference
+            reference = "container:Coverage.xctestplan">
+         </TestPlanReference>
       </TestPlans>
    </TestAction>
    <LaunchAction
