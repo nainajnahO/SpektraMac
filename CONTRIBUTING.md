@@ -45,7 +45,7 @@ The tests run from two test plans of the shared SpektraMac scheme:
 - **Fast**, [`Fast.xctestplan`](Fast.xctestplan), for every pull request: the engine's tests, in `Engine/Tests/`, and
   the app's logic tests, in `AppTests/`. About a minute once built.
 - **Slow**, [`Slow.xctestplan`](Slow.xctestplan), for when you can leave the Mac alone: the UI tests, in `UITests/`.
-  About five and a half minutes, and they take over the screen.
+  About seventeen minutes, and they take over the screen.
 
 The gate, which every pull request passes before it merges, runs the Fast plan:
 
@@ -143,13 +143,14 @@ accessibility audit (`performAccessibilityAudit()`) of the main window with each
 exposure off a mark, and of the Log window, in light and in dark mode. Any audit finding fails the test.
 
 They also press every control. `testPressingEveryItemOfTheFirstMenus` and `testPressingEveryItemOfTheOtherMenus` walk
-the menu bar, with three photos open, and `testPressingEveryButton` the main window's buttons, switches, segments, pop-ups and disclosure triangles, with a photo
-open and in crop mode, and the items of a menu a button opens, such as More's. They find the controls by walking, not
-from a list, so a control you add is pressed without a change to the tests. Each press must leave the app running and
-answering, show no error, and change what the app shows: its windows as accessibility sees them, how the main window
-looks, or the pasteboard. One that changes nothing is pressed again after the next that changes something, as a
-switch's side already chosen changes nothing until the other is, and fails if it still changes nothing. After each press the walk
-closes what it opened and puts the app back as it began: in crop mode or not, the settings and the strip showing.
+the menu bar, with three photos open, and `testPressingEveryButton` the main window's buttons, switches, segments,
+pop-ups and disclosure triangles, with a photo open and in crop mode, and the items of a menu a button opens, such as
+More's. They find the controls by walking, not from a list, so a control you add is pressed without a change to the
+tests. Each press must leave the app running and answering, show no error, and change what the app shows: its windows as
+accessibility sees them, how the main window looks, or the pasteboard. One that changes nothing is pressed again after
+the next that changes something, as a switch's side already chosen changes nothing until the other is, and fails if it
+still changes nothing. After each press the walk closes what it opened and puts the app back as it began: in crop mode
+or not, the settings and the strip showing.
 
 The tests leave alone a few of macOS's menu items, for what they'd do outside the app, such as Services and Hide Others,
 and SpektraMac Help, which opens the browser; and they let a few change nothing there is to see, such as Bring All to
@@ -158,7 +159,8 @@ XCUITest can't read a menu item's shortcut, so `testMenuShortcuts` lists them: a
 `testWhatTheControlsDo` checks what the walk can only see as a change: Show Original, Redo, Make Default, Restore
 Factory Defaults, Rotate Left and Quit.
 
-They take over the screen for about five and a half minutes, so run them when you can leave the Mac alone. macOS lets a
+They take over the screen for about seventeen minutes, eleven and a half of them pressing every control, so run them
+when you can leave the Mac alone. macOS lets a
 test drive an app only in Automation Mode, and by default turning it on asks for an administrator's password each time.
 Once, in Terminal, run this and enter your password, and after that the tests run unattended:
 
