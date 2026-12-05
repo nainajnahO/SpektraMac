@@ -7,20 +7,7 @@
     }
   ],
   "defaultOptions" : {
-    "codeCoverage" : {
-      "targets" : [
-        {
-          "containerPath" : "container:Engine",
-          "identifier" : "SpektraEngine",
-          "name" : "SpektraEngine"
-        },
-        {
-          "containerPath" : "container:SpektraMac.xcodeproj",
-          "identifier" : "5E0000000000000000000010",
-          "name" : "SpektraMac"
-        }
-      ]
-    },
+    "codeCoverage" : true,
     "defaultTestExecutionTimeAllowance" : 600,
     "environmentVariableEntries" : [
       {

@@ -182,9 +182,11 @@ run_changed_again() {
 }
 
 # The least line coverage, in percent, of the engine's and the app's code, as the Coverage plan measures it:
-# what each had when the floor was set, rounded down, so that new code comes with tests (#402). Raise a
-# floor as coverage grows; lowering one is the maintainer's call, as for a tolerance (#399).
-coverage_floors="SpektraEngine:95 SpektraMac.app:0"
+# a percent under what each had when the floor was set, rounded down, so that new code comes with tests
+# (#402). The percent leaves room for the lines a run reaches or not by timing, as a render cancelled or not
+# (the app's coverage moved 0.03 % between two runs). Raise a floor as coverage grows; lowering one is the
+# maintainer's call, as for a tolerance (#399).
+coverage_floors="SpektraEngine:95 SpektraMac.app:43"
 check_coverage() {
     local report floor target least percent coverage=""
     report=$(xcrun xccov view --report --only-targets --json "$logs/Coverage.xcresult" 2> /dev/null || echo '[]')

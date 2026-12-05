@@ -142,9 +142,10 @@ repetitions, sanitizers.
   sanitizers, which share a build; and **Thread**, under Thread Sanitizer, which can't share one with Address. It
   gathers no code coverage, which would make it about three times as slow, and fails a test that runs longer than ten
   minutes.
-- **Coverage** gathers the engine's and the app's code coverage, and fails a test that runs longer than ten minutes.
-  `tools/test.sh` builds its app without the App Sandbox: sandboxed, the app writes its coverage into its container,
-  which macOS doesn't let `xcodebuild` read.
+- **Coverage** gathers the code coverage of every target, and fails a test that runs longer than ten minutes. It
+  can't list the engine and the app: the engine is linked into the app and into its own tests, and once the app's
+  coverage is read, the engine's is left out of the report. `tools/test.sh` builds its app without the App Sandbox:
+  sandboxed, the app writes its coverage into its container, which macOS doesn't let `xcodebuild` read.
 
 None repeats a test: the script repeats the tests a branch changes (above).
 
@@ -222,8 +223,9 @@ under Xcode's runtime checks, and any report fails it:
 ### Code coverage
 
 The Coverage plan measures how much of the engine's code and the app's the tests run, and
-`tools/test.sh --slow` fails when either is under its floor, set in the script: what each had when the floor was
-set, rounded down, so new code comes with tests. Raise a floor as coverage grows. Lowering one is the maintainer's
+`tools/test.sh --slow` fails when either is under its floor, set in the script: a percent under what each had
+when the floor was set, rounded down, so new code comes with tests, and a line a run reaches or not by timing
+doesn't fail it. Raise a floor as coverage grows. Lowering one is the maintainer's
 call, as loosening a tolerance is. To see each file's coverage, from the result bundle the script names:
 
 ```sh
