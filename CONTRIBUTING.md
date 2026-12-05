@@ -104,7 +104,8 @@ copies of the app.
 ### The Slow plan at night
 
 [`tools/night.sh`](tools/night.sh) runs the Slow plan on the latest commit of each of the maintainer's open pull
-requests, one after another, each in a worktree of its own, so each gets its `gate/slow`. It leaves out a commit that
+requests, one after another, so each gets its `gate/slow`: in one worktree, `.git/spektra-night`, checked out at each
+commit in turn, so the builds share one DerivedData folder. It leaves out a commit that
 already has one, and pull requests from anyone else, or from a fork: those would run code nobody has read, with nobody
 at the Mac. Started by launchd rather than from a terminal, it doesn't start if the Mac was used in the last 10 minutes,
 as launchd runs a job it missed while the Mac slept as soon as it wakes.
