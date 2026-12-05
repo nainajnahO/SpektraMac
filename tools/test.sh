@@ -4,8 +4,9 @@
 # Runs the SpektraMac scheme's test plans, which hold each run's settings (CONTRIBUTING.md, Test plans):
 # Fast, the engine's tests and the app's logic tests under Metal's validation, or with --slow, Slow, the UI
 # tests, which take over the screen for about five and a half minutes, then Sanitizers, the engine's and
-# the app's tests under the sanitizers, and Coverage, the same tests with code coverage, which has to stay
-# over its floor. Fails when a test fails, when a test or one of its arguments was cancelled or skipped, or when a target of a plan ran
+# the app's tests under Address and Undefined Behavior Sanitizer, ThreadSanitizer, the app's under Thread
+# Sanitizer, and Coverage, the engine's and the app's tests with code coverage, which has to stay over its
+# floor. Fails when a test fails, when a test or one of its arguments was cancelled or skipped, or when a target of a plan ran
 # no test: Xcode calls a run passed with tests skipped, as the parity tests are without their reference
 # data, and says TEST SUCCEEDED when a filter matches nothing. Prints what failed and what didn't run; the
 # full log and the result bundles stay in the folder it names.
@@ -43,11 +44,12 @@ status=0
 # included, before it's stopped: a run can hang before its first test, where a plan's time limits don't
 # reach, as every run did while Automation Mode asked for a password, and would hold the lock and leave the
 # status pending. A UI test takes up to a minute, so the Slow plan's changed tests run 5 times rather than
-# 20. The Sanitizers and Coverage plans run the logic tests again, and with the Slow plan, as they take
-# several minutes more (#402). They're two plans, as a sanitizer build that also counts coverage runs the
-# tests about three times as slowly.
+# 20. The Sanitizers, ThreadSanitizer and Coverage plans run the logic tests again, and with the Slow plan,
+# as they take several minutes more (#402). They're plans of their own, as a sanitizer build that also
+# counts coverage runs the tests about three times as slowly, and the engine's tests under Thread Sanitizer
+# take over ten minutes.
 case "${1:-}" in
-    --slow) plans="Slow Sanitizers Coverage" context=gate/slow repetitions=5 limit=2400 ;;
+    --slow) plans="Slow Sanitizers ThreadSanitizer Coverage" context=gate/slow repetitions=5 limit=2400 ;;
     "") plans=Fast context=gate/fast repetitions=20 limit=1200 ;;
     *) echo "usage: tools/test.sh [--slow]"; exit 2 ;;
 esac
@@ -232,7 +234,7 @@ for plan in $plans; do
     done
     if [[ $plan == Coverage ]]; then
         check_coverage
-    elif [[ $plan != Sanitizers ]] && (( status == 0 )); then
+    elif [[ $plan == Fast || $plan == Slow ]] && (( status == 0 )); then
         run_changed_again
     fi
 done

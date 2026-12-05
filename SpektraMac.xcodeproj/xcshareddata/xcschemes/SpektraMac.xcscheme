@@ -40,6 +40,9 @@
             reference = "container:Sanitizers.xctestplan">
          </TestPlanReference>
          <TestPlanReference
+            reference = "container:ThreadSanitizer.xctestplan">
+         </TestPlanReference>
+         <TestPlanReference
             reference = "container:Coverage.xctestplan">
          </TestPlanReference>
       </TestPlans>
