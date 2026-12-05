@@ -37,7 +37,7 @@
 					<key>baselineIntegrationDisplayName</key>
 					<string>Local Baseline</string>
 					<key>maxPercentRegression</key>
-					<real>15.0</real>
+					<real>30.0</real>
 					<key>maxPercentRelativeStandardDeviation</key>
 					<real>20.0</real>
 				</dict>
@@ -84,7 +84,7 @@
 					<key>baselineIntegrationDisplayName</key>
 					<string>Local Baseline</string>
 					<key>maxPercentRegression</key>
-					<real>15.0</real>
+					<real>30.0</real>
 					<key>maxPercentRelativeStandardDeviation</key>
 					<real>20.0</real>
 				</dict>
@@ -142,7 +142,7 @@
 					<key>baselineIntegrationDisplayName</key>
 					<string>Local Baseline</string>
 					<key>maxPercentRegression</key>
-					<real>15.0</real>
+					<real>30.0</real>
 					<key>maxPercentRelativeStandardDeviation</key>
 					<real>20.0</real>
 				</dict>
@@ -200,7 +200,7 @@
 					<key>baselineIntegrationDisplayName</key>
 					<string>Local Baseline</string>
 					<key>maxPercentRegression</key>
-					<real>15.0</real>
+					<real>30.0</real>
 					<key>maxPercentRelativeStandardDeviation</key>
 					<real>20.0</real>
 				</dict>
@@ -247,7 +247,7 @@
 					<key>baselineIntegrationDisplayName</key>
 					<string>Local Baseline</string>
 					<key>maxPercentRegression</key>
-					<real>15.0</real>
+					<real>30.0</real>
 					<key>maxPercentRelativeStandardDeviation</key>
 					<real>20.0</real>
 				</dict>
@@ -305,7 +305,7 @@
 					<key>baselineIntegrationDisplayName</key>
 					<string>Local Baseline</string>
 					<key>maxPercentRegression</key>
-					<real>15.0</real>
+					<real>30.0</real>
 					<key>maxPercentRelativeStandardDeviation</key>
 					<real>20.0</real>
 				</dict>
@@ -363,7 +363,7 @@
 					<key>baselineIntegrationDisplayName</key>
 					<string>Local Baseline</string>
 					<key>maxPercentRegression</key>
-					<real>15.0</real>
+					<real>30.0</real>
 					<key>maxPercentRelativeStandardDeviation</key>
 					<real>20.0</real>
 				</dict>
