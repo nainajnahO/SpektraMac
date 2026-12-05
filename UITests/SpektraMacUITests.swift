@@ -273,6 +273,164 @@ final class SpektraMacUITests: XCTestCase {
                        "the strip glides to the photo clicked once the pointer has left")
     }
 
+    // MARK: Odd photos
+
+    /// A photo larger than any camera's, 16000 × 12000, opens or says why it can't (#408). So does
+    /// each file below: none may crash the app or hang it, and none is written.
+    @MainActor func testOpeningAVeryLargePhoto() throws {
+        try launch()
+        defer { quit() }
+        try expectOpensOrSaysWhy(try writeImage(named: "Very large.jpg", width: 16000, height: 12000))
+    }
+
+    /// A 100 MP photo, rendered with the lens's diffusion filter on, which blurs at the photo's size.
+    @MainActor func testOpeningA100MPPhotoWithDiffusion() throws {
+        try launch()
+        defer { quit() }
+        let photo = try writeImage(named: "100 MP.jpg", width: 12000, height: 8400)
+        try expectOpensOrSaysWhy(photo)
+        showTab(.camera)
+        let diffusion = try XCTUnwrap(toggle("Lens diffusion"), "the lens diffusion's switch")
+        diffusion.click()
+        XCTAssertEqual(waitTillSettled(on: photo.lastPathComponent), .opened, "rendered with diffusion")
+    }
+
+    @MainActor func testOpeningA16BitTIFF() throws {
+        try launch()
+        defer { quit() }
+        try expectOpensOrSaysWhy(try writeImage(named: "16-bit.tiff", width: 3000, height: 2000, bits: 16, type: .tiff))
+    }
+
+    @MainActor func testOpeningAGreyscalePhoto() throws {
+        try launch()
+        defer { quit() }
+        try expectOpensOrSaysWhy(try writeImage(named: "Greyscale.jpg", width: 3000, height: 2000, grey: true))
+    }
+
+    @MainActor func testOpeningAOnePixelPhoto() throws {
+        try launch()
+        defer { quit() }
+        try expectOpensOrSaysWhy(try writeImage(named: "One pixel.png", width: 1, height: 1, type: .png))
+    }
+
+    /// A JPEG cut off halfway, as a copy that stopped does.
+    @MainActor func testOpeningATruncatedPhoto() throws {
+        try launch()
+        defer { quit() }
+        let photo = try writeImage(named: "Truncated.jpg", width: 3000, height: 2000)
+        let whole = try Data(contentsOf: photo)
+        try whole.prefix(whole.count / 2).write(to: photo)
+        try expectOpensOrSaysWhy(photo)
+    }
+
+    @MainActor func testOpeningAFileThatIsntAnImage() throws {
+        try launch()
+        defer { quit() }
+        let file = folder.appending(path: "Not an image.jpg")
+        try Data("Not an image, whatever its name says.\n".utf8).write(to: file)
+        try expectOpensOrSaysWhy(file)
+    }
+
+    /// A photo deleted as soon as the app is asked to open it, while it reads it or before.
+    @MainActor func testOpeningAPhotoDeletedWhileItOpens() throws {
+        try launch()
+        defer { quit() }
+        try expectOpensOrSaysWhy(try writeImage(named: "Deleted.jpg", width: 8000, height: 6000), deletingIt: true)
+    }
+
+    /// 300 photos opened together, as when they're all chosen in Finder, open on the first, with all
+    /// of them in the strip, and the app goes on to the next; none of them is written. Not as a
+    /// folder: Launch Services won't open one with the app by Open With (error 256).
+    @MainActor func testOpeningHundredsOfPhotos() throws {
+        try launch()
+        defer { quit() }
+        let hundreds = folder.appending(path: "Hundreds", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: hundreds, withIntermediateDirectories: true)
+        let photos = try (1...300).map { try writeImage(named: "Hundreds/\(String(format: "%03d", $0)).jpg", width: 600, height: 400) }
+        let before = try photos.map { try Data(contentsOf: $0) }
+        openInApp(photos)
+        XCTAssertEqual(waitTillSettled(on: "001.jpg"), .opened, "the folder's first photo")
+        let strip = app.windows["main"].sliders["Photos"]
+        XCTAssert(strip.waitForExistence(timeout: 10), "the strip")
+        // A thumbnail and the space after it are 40 points wide.
+        XCTAssertEqual(strip.frame.width / 40, 300, accuracy: 1, "300 thumbnails in the strip")
+        chooseFromViewMenu("Next Photo")
+        XCTAssertEqual(waitTillSettled(on: "002.jpg"), .opened, "the next photo")
+        XCTAssert(try photos.map { try Data(contentsOf: $0) } == before, "the photos as they were")
+    }
+
+    /// What became of a file asked to open.
+    private enum Outcome { case opened, refused }
+
+    /// Opens `file` as Finder's Open With does, deleting it straight after if `deletingIt`, and
+    /// waits till it shows or the app says it couldn't open it, then closes the app's alert. Either
+    /// will do; a crash, a hang or a change to the file won't.
+    @MainActor private func expectOpensOrSaysWhy(_ file: URL, deletingIt: Bool = false) throws {
+        let before = try Data(contentsOf: file)
+        openInApp([file])
+        if deletingIt {
+            try FileManager.default.removeItem(at: file)
+        }
+        let outcome = waitTillSettled(on: file.lastPathComponent)
+        print("\(file.lastPathComponent): \(outcome.map { "\($0)" } ?? "neither opened nor refused")")
+        XCTAssertNotNil(outcome, "\(file.lastPathComponent) opened, or the app said why not")
+        if outcome == .refused {
+            // The alert's OK.
+            app.typeKey(.return, modifierFlags: [])
+        }
+        XCTAssertEqual(app.state, .runningForeground, "the app still running")
+        if !deletingIt {
+            XCTAssertEqual(try Data(contentsOf: file), before, "\(file.lastPathComponent) as it was")
+        }
+    }
+
+    /// Waits up to two minutes till the window shows the photo `name` rendered, or says the app
+    /// couldn't open it; nil if neither, as when it hangs.
+    @MainActor private func waitTillSettled(on name: String) -> Outcome? {
+        let window = app.windows["main"]
+        let deadline = Date.now + 120
+        while Date.now < deadline {
+            let title = window.title
+            if title.hasPrefix(name) && (title.contains("Screen size") || title.contains("Full resolution")) {
+                return .opened
+            }
+            if title.contains("Couldn't open “\(name)”") {
+                return .refused
+            }
+            Thread.sleep(forTimeInterval: 0.2)
+        }
+        return nil
+    }
+
+    /// Opens `files` in the app under test, as Finder's Open With does.
+    @MainActor private func openInApp(_ files: [URL]) {
+        let built = Bundle.main.bundleURL.deletingLastPathComponent().appending(path: "SpektraMac.app")
+        let opened = expectation(description: "Opened \(files.map(\.lastPathComponent))")
+        NSWorkspace.shared.open(files, withApplicationAt: built, configuration: NSWorkspace.OpenConfiguration()) { _, error in
+            XCTAssertNil(error)
+            opened.fulfill()
+        }
+        wait(for: [opened], timeout: 30)
+    }
+
+    /// An image in the test's folder, `width` × `height`, in colour or grey, with `bits` per channel,
+    /// as `type`: a gradient from dark blue to light orange.
+    @MainActor private func writeImage(named name: String, width: Int, height: Int, bits: Int = 8, grey: Bool = false,
+                                       type: UTType = .jpeg) throws -> URL {
+        let space = try XCTUnwrap(CGColorSpace(name: grey ? CGColorSpace.genericGrayGamma2_2 : CGColorSpace.sRGB))
+        let alpha = grey ? CGImageAlphaInfo.none : CGImageAlphaInfo.noneSkipLast
+        let context = try XCTUnwrap(CGContext(data: nil, width: width, height: height, bitsPerComponent: bits, bytesPerRow: 0,
+                                              space: space, bitmapInfo: alpha.rawValue))
+        let colours = [CGColor(srgbRed: 0.05, green: 0.1, blue: 0.4, alpha: 1), CGColor(srgbRed: 0.95, green: 0.7, blue: 0.2, alpha: 1)]
+        let gradient = try XCTUnwrap(CGGradient(colorsSpace: nil, colors: colours as CFArray, locations: nil))
+        context.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: width, y: height), options: [])
+        let url = folder.appending(path: name)
+        let destination = try XCTUnwrap(CGImageDestinationCreateWithURL(url as CFURL, type.identifier as CFString, 1, nil))
+        CGImageDestinationAddImage(destination, try XCTUnwrap(context.makeImage()), nil)
+        XCTAssert(CGImageDestinationFinalize(destination))
+        return url
+    }
+
     // MARK: Undo
 
     /// Edit › Undo names the change, and is greyed out once there's nothing left to undo.

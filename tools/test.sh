@@ -8,7 +8,7 @@
 # Sanitizer, and Coverage, the engine's and the app's tests with code coverage, which has to stay over its
 # floor. Fails when a test fails, when a test or one of its arguments was cancelled or skipped, or when a target of a plan ran
 # no test: Xcode calls a run passed with tests skipped, as the parity tests are without their reference
-# data, and says TEST SUCCEEDED when a filter matches nothing. Prints what failed and what didn't run; the
+# data, and says TEST SUCCEEDED when a filter matches nothing. Fails too when the app crashed during the run. Prints what failed and what didn't run; the
 # full log and the result bundles stay in the folder it names.
 #
 # Then it runs the plan's tests that the branch adds or changes again, until one fails, so that a test
@@ -38,6 +38,8 @@
 set -euo pipefail
 repo=$(cd "$(dirname "$0")/.." && pwd)
 logs=$(mktemp -d)
+# When the run began: the crash reports written since are of its tests (below).
+touch "$logs/began"
 status=0
 
 # The plans a run runs; how often a changed test runs; and how long each xcodebuild may take, build
@@ -238,6 +240,21 @@ for plan in $plans; do
         run_changed_again
     fi
 done
+
+# A crash of the app the tests ran fails the run, even one its test missed, as when it crashed after its test
+# ended (#408). macOS writes a report of it in ~/Library/Logs/DiagnosticReports, which this only reads. The tests'
+# copy has a bundle id of its own, so a crash of the installed app meanwhile doesn't count.
+crashes=$(find ~/Library/Logs/DiagnosticReports -maxdepth 1 -name 'SpektraMac*.ips' -newer "$logs/began" 2> /dev/null \
+    | while read -r report; do
+        if head -1 "$report" | jq -e '.bundleID == "nainajnahO.SpektraMac.Tests"' > /dev/null 2>&1; then
+            echo "$report"
+        fi
+    done)
+if [[ -n $crashes ]]; then
+    echo "The app crashed during the run, as these reports say:"
+    echo "$crashes"
+    status=1
+fi
 
 products=$(xcodebuild -project "$repo/SpektraMac.xcodeproj" -scheme SpektraMac -configuration Release -showBuildSettings 2> /dev/null 9>&- \
     | awk -F ' = ' '$1 ~ /^ *BUILT_PRODUCTS_DIR$/ && !found { print $2; found = 1 }' || true)

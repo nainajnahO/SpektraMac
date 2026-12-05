@@ -210,6 +210,16 @@ app, and a run leaves your settings and Open Recent as they were. The audit sets
 (`-UITestAppearance light` or `dark`), so it checks both whatever your Mac's is. Each test starts with the main window
 alone, not the windows the app had open, and what's kept per window, such as which settings tab shows, may change.
 
+They also open the files a person may give the app, written by the test (#408): a photo of 16000 × 12000, one of
+100 MP rendered with the lens's diffusion filter on, a 16-bit TIFF, a greyscale photo, a photo of one pixel, a JPEG cut
+off halfway, a file named .jpg that isn't an image, a photo deleted as soon as the app is asked to open it, and
+300 photos opened together. Each must open, or the app must say why it can't, without crashing or hanging, and the files
+must be as they were after. To add one, add a test that writes it and calls `expectOpensOrSaysWhy`.
+
+`tools/test.sh` fails a run in which the tests' copy of the app crashed, even where a test missed it: it looks for a
+crash report of it (bundle id `nainajnahO.SpektraMac.Tests`) in `~/Library/Logs/DiagnosticReports` written since the
+run began.
+
 ### Runtime checks
 
 The tests check what the engine computes, not how it reaches memory: a read past the end of a value, a data race
