@@ -146,7 +146,7 @@ There's no download yet. You need macOS 27 or newer and [Xcode 27](https://devel
 | `App/` | SwiftUI app |
 | `Engine/` | `SpektraEngine` Swift package (Metal shaders, host code, tests) and the `spektra-cli` tool |
 | `Engine/Sources/SpektraEngine/Resources/` | Film and paper profiles and spectral tables exported from Spektrafilm |
-| `tools/` | Python scripts that export that data from Spektrafilm and make the parity tests' reference data and the porting report; shell scripts that run the tests, time renders and saves against a baseline, and compare SpektraMac with newer Spektrafilm commits |
+| `tools/` | Python scripts that export that data from Spektrafilm, make the parity tests' reference data and the porting report, and hold an agent's merge of a pull request that changes the tests; shell scripts that run the tests, time renders and saves against a baseline, and compare SpektraMac with newer Spektrafilm commits |
 | `docs/` | User guide, design decisions, and how the port compares with Spektrafilm |
 
 To run the tests or send a change, see [CONTRIBUTING.md](CONTRIBUTING.md). See the
