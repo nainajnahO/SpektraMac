@@ -9,25 +9,15 @@
         },
         "undefinedBehaviorSanitizerEnabled" : true
       }
-    },
-    {
-      "id" : "0BAC6441-AA1B-4BC1-9616-226C4FEECD8A",
-      "name" : "Thread",
-      "options" : {
-        "threadSanitizerEnabled" : true
-      }
     }
   ],
   "defaultOptions" : {
+    "codeCoverage" : false,
     "defaultTestExecutionTimeAllowance" : 600,
     "environmentVariableEntries" : [
       {
         "key" : "SPEKTRA_GOLDEN_REQUIRED",
         "value" : "1"
-      },
-      {
-        "key" : "TSAN_OPTIONS",
-        "value" : "halt_on_error=1"
       },
       {
         "key" : "UBSAN_OPTIONS",

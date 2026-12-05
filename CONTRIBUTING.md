@@ -40,14 +40,17 @@ the interface alike.
 Build and run the app as in the README's [Build from source](README.md#build-from-source): macOS 27 or newer,
 Xcode 27, and your own signing team or **Sign to Run Locally**.
 
-The tests run from four test plans of the shared SpektraMac scheme:
+The tests run from five test plans of the shared SpektraMac scheme:
 
 - **Fast**, [`Fast.xctestplan`](Fast.xctestplan), for every pull request: the engine's tests, in `Engine/Tests/`, and
   the app's logic tests, in `AppTests/`, under Metal's validation. About a minute once built.
 - **Slow**, [`Slow.xctestplan`](Slow.xctestplan), for when you can leave the Mac alone: the UI tests, in `UITests/`.
   About five and a half minutes, and they take over the screen.
 - **Sanitizers**, [`Sanitizers.xctestplan`](Sanitizers.xctestplan), with the Slow plan: the engine's and the app's
-  tests again, under the sanitizers (see [Runtime checks](#runtime-checks)). About eight minutes.
+  tests again, under Address and Undefined Behavior Sanitizer (see [Runtime checks](#runtime-checks)). About three
+  minutes.
+- **ThreadSanitizer**, [`ThreadSanitizer.xctestplan`](ThreadSanitizer.xctestplan), with the Slow plan: the app's
+  tests again, under Thread Sanitizer. A few minutes.
 - **Coverage**, [`Coverage.xctestplan`](Coverage.xctestplan), with the Slow plan: the same tests again, measuring how
   much of the code they run (see [Code coverage](#code-coverage)). About four and a half minutes.
 
@@ -57,7 +60,7 @@ The gate, which every pull request passes before it merges, runs the Fast plan:
 tools/test.sh
 ```
 
-To run the Slow plan the same way, and the Sanitizers and Coverage plans after it:
+To run the Slow plan the same way, and the Sanitizers, ThreadSanitizer and Coverage plans after it:
 
 ```sh
 tools/test.sh --slow
@@ -138,10 +141,11 @@ repetitions, sanitizers.
   It runs under Metal's API and shader validation (`MTL_DEBUG_LAYER`, `MTL_SHADER_VALIDATION`), and stops at a shader's
   first fault (`MTL_SHADER_VALIDATION_ABORT_ON_FAULT`), which fails the run.
 - **Slow** gathers no code coverage either, and fails a test that runs longer than five minutes.
-- **Sanitizers** runs its tests twice, a configuration each: **Address and Undefined Behavior**, under those two
-  sanitizers, which share a build; and **Thread**, under Thread Sanitizer, which can't share one with Address. It
-  gathers no code coverage, which would make it about three times as slow, and fails a test that runs longer than ten
-  minutes.
+- **Sanitizers** runs its tests under Address and Undefined Behavior Sanitizer, which share a build, and
+  **ThreadSanitizer** under Thread Sanitizer, which can't share one with Address. Neither gathers code coverage, which
+  would make them about three times as slow, and each fails a test that runs longer than ten minutes. Thread
+  Sanitizer runs the app's tests alone, which drive the engine as the app does: the engine's own tests take over ten
+  minutes under it. To run them, `swift test --sanitize=thread` in `Engine/`.
 - **Coverage** gathers the code coverage of every target, and fails a test that runs longer than ten minutes. It
   can't list the engine and the app: the engine is linked into the app and into its own tests, and once the app's
   coverage is read, the engine's is left out of the report. `tools/test.sh` builds its app without the App Sandbox:
@@ -216,7 +220,7 @@ under Xcode's runtime checks, and any report fails it:
   test process, as does a shader's read or write outside its buffer or texture. Under validation, Core Image prints
   `Error creating PSO for the uber shader: ci_ubershader_r4` about 140 times: that's Core Image's own shader, not the
   engine's, and expected; it doesn't stop the run.
-- **Address, Undefined Behavior and Thread Sanitizer**, in the Sanitizers plan, with the Slow. A sanitizer's report stops
+- **Address, Undefined Behavior and Thread Sanitizer**, in the Sanitizers and ThreadSanitizer plans, with the Slow. A sanitizer's report stops
   the test process. Undefined Behavior Sanitizer checks C code, of which the app and the engine have none, so it adds
   next to nothing; it shares Address Sanitizer's build, so it costs nothing either.
 
