@@ -390,6 +390,197 @@
 					<real>35.0</real>
 				</dict>
 			</dict>
+			<key>testTimeOfASliderStep()</key>
+			<dict>
+				<key>com.apple.dt.XCTMetric_Clock.time.monotonic</key>
+				<dict>
+					<key>baselineAverage</key>
+					<real>1.423</real>
+					<key>baselineIntegrationDisplayName</key>
+					<string>Local Baseline</string>
+					<key>maxPercentRegression</key>
+					<real>15.0</real>
+					<key>maxPercentRelativeStandardDeviation</key>
+					<real>15.0</real>
+				</dict>
+				<key>com.apple.dt.XCTMetric_Memory-nainajnahO.SpektraMac.Tests.physical_absolute</key>
+				<dict>
+					<key>baselineAverage</key>
+					<real>455676.357</real>
+					<key>baselineIntegrationDisplayName</key>
+					<string>Local Baseline</string>
+					<key>maxPercentRegression</key>
+					<real>10.0</real>
+					<key>maxPercentRelativeStandardDeviation</key>
+					<real>10.0</real>
+				</dict>
+				<key>com.apple.dt.XCTMetric_Memory-nainajnahO.SpektraMac.Tests.physical_peak</key>
+				<dict>
+					<key>baselineAverage</key>
+					<real>524813.56</real>
+					<key>baselineIntegrationDisplayName</key>
+					<string>Local Baseline</string>
+					<key>maxPercentRegression</key>
+					<real>10.0</real>
+					<key>maxPercentRelativeStandardDeviation</key>
+					<real>10.0</real>
+				</dict>
+				<key>com.apple.dt.XCTMetric_OSSignpost-Preview.duration</key>
+				<dict>
+					<key>baselineAverage</key>
+					<real>0.031</real>
+					<key>baselineIntegrationDisplayName</key>
+					<string>Local Baseline</string>
+					<key>maxPercentRegression</key>
+					<real>40.0</real>
+					<key>maxPercentRelativeStandardDeviation</key>
+					<real>30.0</real>
+				</dict>
+			</dict>
+			<key>testTimeOfLaunching()</key>
+			<dict>
+				<key>com.apple.dt.XCTMetric_ApplicationLaunch-ApplicationLaunch.duration</key>
+				<dict>
+					<key>baselineAverage</key>
+					<real>0.841</real>
+					<key>baselineIntegrationDisplayName</key>
+					<string>Local Baseline</string>
+					<key>maxPercentRegression</key>
+					<real>10.0</real>
+					<key>maxPercentRelativeStandardDeviation</key>
+					<real>10.0</real>
+				</dict>
+			</dict>
+			<key>testTimeOfOpeningAPhoto()</key>
+			<dict>
+				<key>com.apple.dt.XCTMetric_Clock.time.monotonic</key>
+				<dict>
+					<key>baselineAverage</key>
+					<real>1.771</real>
+					<key>baselineIntegrationDisplayName</key>
+					<string>Local Baseline</string>
+					<key>maxPercentRegression</key>
+					<real>15.0</real>
+					<key>maxPercentRelativeStandardDeviation</key>
+					<real>15.0</real>
+				</dict>
+				<key>com.apple.dt.XCTMetric_Memory-nainajnahO.SpektraMac.Tests.physical_absolute</key>
+				<dict>
+					<key>baselineAverage</key>
+					<real>2065214.754</real>
+					<key>baselineIntegrationDisplayName</key>
+					<string>Local Baseline</string>
+					<key>maxPercentRegression</key>
+					<real>10.0</real>
+					<key>maxPercentRelativeStandardDeviation</key>
+					<real>10.0</real>
+				</dict>
+				<key>com.apple.dt.XCTMetric_Memory-nainajnahO.SpektraMac.Tests.physical_peak</key>
+				<dict>
+					<key>baselineAverage</key>
+					<real>2113357.456</real>
+					<key>baselineIntegrationDisplayName</key>
+					<string>Local Baseline</string>
+					<key>maxPercentRegression</key>
+					<real>10.0</real>
+					<key>maxPercentRelativeStandardDeviation</key>
+					<real>10.0</real>
+				</dict>
+				<key>com.apple.dt.XCTMetric_OSSignpost-Open.duration</key>
+				<dict>
+					<key>baselineAverage</key>
+					<real>0.353</real>
+					<key>baselineIntegrationDisplayName</key>
+					<string>Local Baseline</string>
+					<key>maxPercentRegression</key>
+					<real>35.0</real>
+					<key>maxPercentRelativeStandardDeviation</key>
+					<real>40.0</real>
+				</dict>
+			</dict>
+			<key>testTimeOfSaving()</key>
+			<dict>
+				<key>com.apple.dt.XCTMetric_Memory-nainajnahO.SpektraMac.Tests.physical_absolute</key>
+				<dict>
+					<key>baselineAverage</key>
+					<real>5024217.304</real>
+					<key>baselineIntegrationDisplayName</key>
+					<string>Local Baseline</string>
+					<key>maxPercentRegression</key>
+					<real>10.0</real>
+					<key>maxPercentRelativeStandardDeviation</key>
+					<real>10.0</real>
+				</dict>
+				<key>com.apple.dt.XCTMetric_Memory-nainajnahO.SpektraMac.Tests.physical_peak</key>
+				<dict>
+					<key>baselineAverage</key>
+					<real>5096742.79</real>
+					<key>baselineIntegrationDisplayName</key>
+					<string>Local Baseline</string>
+					<key>maxPercentRegression</key>
+					<real>10.0</real>
+					<key>maxPercentRelativeStandardDeviation</key>
+					<real>10.0</real>
+				</dict>
+				<key>com.apple.dt.XCTMetric_OSSignpost-Save.duration</key>
+				<dict>
+					<key>baselineAverage</key>
+					<real>0.522</real>
+					<key>baselineIntegrationDisplayName</key>
+					<string>Local Baseline</string>
+					<key>maxPercentRegression</key>
+					<real>20.0</real>
+					<key>maxPercentRelativeStandardDeviation</key>
+					<real>25.0</real>
+				</dict>
+			</dict>
+			<key>testTimeOfTheNextPhoto()</key>
+			<dict>
+				<key>com.apple.dt.XCTMetric_Clock.time.monotonic</key>
+				<dict>
+					<key>baselineAverage</key>
+					<real>2.993</real>
+					<key>baselineIntegrationDisplayName</key>
+					<string>Local Baseline</string>
+					<key>maxPercentRegression</key>
+					<real>15.0</real>
+					<key>maxPercentRelativeStandardDeviation</key>
+					<real>15.0</real>
+				</dict>
+				<key>com.apple.dt.XCTMetric_Memory-nainajnahO.SpektraMac.Tests.physical_absolute</key>
+				<dict>
+					<key>baselineAverage</key>
+					<real>2081467.744</real>
+					<key>baselineIntegrationDisplayName</key>
+					<string>Local Baseline</string>
+					<key>maxPercentRegression</key>
+					<real>10.0</real>
+					<key>maxPercentRelativeStandardDeviation</key>
+					<real>10.0</real>
+				</dict>
+				<key>com.apple.dt.XCTMetric_Memory-nainajnahO.SpektraMac.Tests.physical_peak</key>
+				<dict>
+					<key>baselineAverage</key>
+					<real>2131042.408</real>
+					<key>baselineIntegrationDisplayName</key>
+					<string>Local Baseline</string>
+					<key>maxPercentRegression</key>
+					<real>10.0</real>
+					<key>maxPercentRelativeStandardDeviation</key>
+					<real>10.0</real>
+				</dict>
+				<key>com.apple.dt.XCTMetric_OSSignpost-Open.duration</key>
+				<dict>
+					<key>baselineAverage</key>
+					<real>0.404</real>
+					<key>baselineIntegrationDisplayName</key>
+					<string>Local Baseline</string>
+					<key>maxPercentRegression</key>
+					<real>35.0</real>
+					<key>maxPercentRelativeStandardDeviation</key>
+					<real>40.0</real>
+				</dict>
+			</dict>
 		</dict>
 	</dict>
 </dict>

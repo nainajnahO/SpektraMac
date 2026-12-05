@@ -630,9 +630,8 @@ final class SpektraMacUITests: XCTestCase {
         return try XCTUnwrap(NSBitmapImageRep(cgImage: cropped).representation(using: .png, properties: [:]))
     }
 
-    /// A 1200 × 800 JPEG in the test's folder: a gradient from dark blue to light orange.
-    @MainActor func writePhoto(named name: String) throws -> URL {
-        let (width, height) = (1200, 800)
+    /// A JPEG in the test's folder, 1200 × 800 unless asked: a gradient from dark blue to light orange.
+    @MainActor func writePhoto(named name: String, width: Int = 1200, height: Int = 800) throws -> URL {
         let context = try XCTUnwrap(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
                                               space: CGColorSpace(name: CGColorSpace.sRGB)!,
                                               bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))

@@ -138,7 +138,7 @@ extension SpektraMacUITests {
     }
 
     /// The iteration under way, from 0.
-    @MainActor private var step: Int {
+    @MainActor var step: Int {
         get { Self.step }
         set { Self.step = newValue }
     }
@@ -155,7 +155,7 @@ extension SpektraMacUITests {
     }
 
     /// Opens `photos` in the app under test, as Finder's Open With does.
-    @MainActor private func open(_ photos: [URL]) {
+    @MainActor func open(_ photos: [URL]) {
         let opened = expectation(description: "Opened \(photos.map(\.lastPathComponent))")
         NSWorkspace.shared.open(photos, withApplicationAt: builtApp, configuration: NSWorkspace.OpenConfiguration()) { _, error in
             XCTAssertNil(error)

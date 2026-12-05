@@ -3,7 +3,7 @@
 #
 # Runs the SpektraMac scheme's test plans, which hold each run's settings (CONTRIBUTING.md, Test plans):
 # Fast, the engine's tests and the app's logic tests under Metal's validation, or with --slow, Slow, the UI
-# tests, which take over the screen for about five and a half minutes, then Sanitizers, the engine's and
+# tests, which take over the screen for about twelve and a half minutes, then Sanitizers, the engine's and
 # the app's tests under Address and Undefined Behavior Sanitizer, ThreadSanitizer, the app's under Thread
 # Sanitizer, and Coverage, the engine's and the app's tests with code coverage, which has to stay over its
 # floor. Fails when a test fails, when a test or one of its arguments was cancelled or skipped, or when a target of a plan ran

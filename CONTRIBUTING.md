@@ -45,7 +45,7 @@ The tests run from five test plans of the shared SpektraMac scheme:
 - **Fast**, [`Fast.xctestplan`](Fast.xctestplan), for every pull request: the engine's tests, in `Engine/Tests/`, and
   the app's logic tests, in `AppTests/`, under Metal's validation. About a minute once built.
 - **Slow**, [`Slow.xctestplan`](Slow.xctestplan), for when you can leave the Mac alone: the UI tests, in `UITests/`.
-  About ten minutes, and they take over the screen.
+  About twelve and a half minutes, and they take over the screen.
 - **Sanitizers**, [`Sanitizers.xctestplan`](Sanitizers.xctestplan), with the Slow plan: the engine's and the app's
   tests again, under Address and Undefined Behavior Sanitizer (see [Runtime checks](#runtime-checks)). About three
   minutes.
@@ -195,9 +195,9 @@ whether a control is greyed out, what a menu item says, how a Reset arrow looks 
 accessibility audit (`performAccessibilityAudit()`) of the main window with each settings tab showing, with the
 exposure off a mark, and of the Log window, in light and in dark mode. Any audit finding fails the test.
 
-They take over the screen for about ten minutes, so run them when you can leave the Mac alone. macOS lets a
-test drive an app only in Automation Mode, and by default turning it on asks for an administrator's password each time.
-Once, in Terminal, run this and enter your password, and after that the tests run unattended:
+They take over the screen for about twelve and a half minutes, so run them when you can leave the Mac alone. macOS lets
+a test drive an app only in Automation Mode, and by default turning it on asks for an administrator's password each
+time. Once, in Terminal, run this and enter your password, and after that the tests run unattended:
 
 ```sh
 automationmodetool enable-automationmode-without-authentication
@@ -242,10 +242,49 @@ Left alone for 10 seconds with a photo open, the app is held to budgets instead,
 10 ms of GPU, and 17 wakeups of its threads, which a timer firing each second goes over even when it does nothing.
 
 After a change that makes an action cost more on purpose, record new baselines and commit them with it: let the Mac
-idle for 10 minutes, run `tools/test.sh --slow`, then `tools/cost-baselines.py` with the `Slow.log` in the Logs folder
-it printed. Xcode's Set Baseline records a run of the scheme's Debug build, unoptimized, not the Release build the gate runs. On
-your own Mac, record your own the same way to compare, and don't commit them. The baselines and the idle budgets are
-guarded like tolerances (Merging).
+idle for 10 minutes, run `tools/test.sh --slow`, then `tools/record-baselines.py` with the `Slow.log` in the Logs
+folder it printed. It records the baselines of each test in the log and keeps the other tests', so to record one
+test's, give it that test's lines: `grep testCostOfUndo Slow.log > Undo.log`. Xcode's Set Baseline records a run of
+the scheme's Debug build, unoptimized, not the Release build the gate runs. On your own Mac, record your own the same
+way to compare, and don't commit them. The baselines and the idle budgets are guarded like tolerances (Merging).
+
+### How long each action takes
+
+`UITests/TimingTests.swift`, in the Slow plan, times the app's actions: launching it, opening a 24 MP photo to its
+final render, a step of the exposure strip to its preview, the next of eight 24 MP photos, and saving a 24 MP photo.
+The app marks each with an `OSSignposter` interval (`PhotoModel`'s `signposter`), which Instruments shows under Points
+of Interest: Open, from a photo being read to its final render on screen; Preview, from a change to the controls to
+its preview; Save, from the Save panel's Save to the file written. Each test measures its action five times under
+`measure(metrics:)`, against baselines kept and recorded with the cost tests' (What each action costs):
+
+- the interval, from inside the app (`XCTOSSignpostMetric`), or launching to the first frame
+  (`XCTApplicationLaunchMetric`);
+- the action as the test sees it (`XCTClockMetric`), from its click or key until the window's subtitle has said what
+  the canvas shows for half a second;
+- the app's memory (`XCTMemoryMetric`), at its peak and after the action.
+
+| Metric | Most over the baseline | Most spread |
+|---|---|---|
+| Launching | 10 % | 10 % |
+| Open | 35 % | 40 % |
+| Preview | 40 % | 30 % |
+| Save | 20 % | 25 % |
+| Clock time | 15 % | 15 % |
+| Memory, at its peak and after | 10 % | 10 % |
+
+The intervals vary most: in four runs, a step's preview by up to 25 % between runs and 18 % between iterations, and
+opening a photo by 22 % and 35 %. The preview is the one a small slowdown shows in: about 30 ms, it failed with a
+20 ms wait planted in it. The clock time carries XCUITest's own clicks and waits, and catches a change of a few tenths
+of a second. Saving's clock time has no baseline, as it's mostly the Save panel closing, which XCUITest took 2 to 8 s
+over. Neither has how much more memory the app holds after an action than before it, which is next to nothing after a
+step and what the memory after the action says.
+
+Launched by the UI tests, the app's Open and Save panels start in its temporary folder, not Pictures › SpektraMac, and
+the save test saves in its own folder, which it removes after.
+
+`tools/benchmark.sh` (Changing the simulation) stays for the engine. It times what these tests don't, run by hand in a
+few minutes: renders at the README's sizes, and saves of 50 and 100 MP photos, with and without a diffusion filter,
+with each save's peak memory in a process of its own.
 
 ### Runtime checks
 
