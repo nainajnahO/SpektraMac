@@ -212,7 +212,7 @@ alone, not the windows the app had open, and what's kept per window, such as whi
 
 They also open the files a person may give the app, written by the test (#408): a photo of 16000 × 12000, one of
 100 MP rendered with the lens's diffusion filter on, a 16-bit TIFF, a greyscale photo, a photo of one pixel, a JPEG cut
-off halfway, a file named .jpg that isn't an image, a photo deleted as soon as the app is asked to open it, and a
+off halfway, a file named .jpg that isn't an image, a photo deleted while the app opens it, and a
 folder of 300 photos, chosen in File › Open…. Each must open, or the app must say why it can't, without crashing or hanging, and the files
 must be as they were after. To add one, add a test that writes it and calls `expectOpensOrSaysWhy`.
 

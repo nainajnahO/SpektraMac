@@ -88,10 +88,11 @@ fi
 export TEST_RUNNER_SPEKTRA_GOLDEN=${SPEKTRA_GOLDEN:-$(dirname "$git_directory")/golden}
 
 # Runs xcodebuild's `action` on the plan, into the result bundle `name`, stopping it after the time limit.
-xcodebuild_passed=true
+# Sets `xcodebuild_passed` for that run alone: once set for a failed run, it said each plan after it failed.
 run() {
     local action=$1 name=$2 code=0
     shift 2
+    xcodebuild_passed=true
     timeout -s INT -k 60 "$limit" xcodebuild "$action" -project "$repo/SpektraMac.xcodeproj" -scheme SpektraMac -testPlan "$plan" \
         -destination 'platform=macOS' -configuration Release ENABLE_TESTABILITY=YES SPEKTRA_BUNDLE_ID_SUFFIX=.Tests \
         -resultBundlePath "$logs/$name.xcresult" "$@" > "$logs/$name.log" 2>&1 9>&- || code=$?
