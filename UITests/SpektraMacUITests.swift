@@ -338,17 +338,23 @@ final class SpektraMacUITests: XCTestCase {
         try expectOpensOrSaysWhy(try writeImage(named: "Deleted.jpg", width: 8000, height: 6000), deletingIt: true)
     }
 
-    /// 300 photos opened together, as when they're all chosen in Finder, open on the first, with all
-    /// of them in the strip, and the app goes on to the next; none of them is written. Not as a
-    /// folder: Launch Services won't open one with the app by Open With (error 256).
-    @MainActor func testOpeningHundredsOfPhotos() throws {
+    /// A folder of 300 photos, chosen in File › Open…, opens on its first, with all of them in the
+    /// strip, and the app goes on to the next; none of them is written. From the Open panel, as
+    /// Launch Services won't open a folder in the app by Open With (error 256).
+    @MainActor func testOpeningAFolderOfHundredsOfPhotos() throws {
         try launch()
         defer { quit() }
         let hundreds = folder.appending(path: "Hundreds", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: hundreds, withIntermediateDirectories: true)
         let photos = try (1...300).map { try writeImage(named: "Hundreds/\(String(format: "%03d", $0)).jpg", width: 600, height: 400) }
         let before = try photos.map { try Data(contentsOf: $0) }
-        openInApp(photos)
+        // The panel opens the folder Go to Folder (⇧⌘G) goes into, with nothing in it chosen.
+        app.typeKey("o", modifierFlags: .command)
+        Thread.sleep(forTimeInterval: 2)
+        app.typeKey("g", modifierFlags: [.command, .shift])
+        app.typeText(hundreds.path(percentEncoded: false) + "\n")
+        Thread.sleep(forTimeInterval: 2)
+        app.typeKey(.return, modifierFlags: [])
         XCTAssertEqual(waitTillSettled(on: "001.jpg"), .opened, "the folder's first photo")
         let strip = app.windows["main"].sliders["Photos"]
         XCTAssert(strip.waitForExistence(timeout: 10), "the strip")
