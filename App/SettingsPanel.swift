@@ -22,6 +22,7 @@ struct SettingsPanel: View {
 
     var body: some View {
         @Bindable var model = model
+        let _ = Evaluations.areLogged ? Self._logChanges() : ()
         ScrollView {
             VStack(alignment: .leading, spacing: 6) {
                 switch category {
