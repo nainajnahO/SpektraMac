@@ -189,6 +189,14 @@ rendered, what's set and what Undo is called. Each test keeps its settings in it
 photos out of File › Open Recent, so a run leaves yours as they were. The app's window opens while they run. What they
 can't see, such as what's on screen or how a drag feels, a pull request still says you tried in the app.
 
+`EvaluationTests` count what an action makes SwiftUI evaluate again: the menus, the window's body, its toolbar, the
+settings panel and the photo strip, in the app's `ContentView` in a window of the test's own. Those views log each
+evaluation of their body with SwiftUI's `_logChanges()` while `Evaluations.areLogged` is on, which the tests read back
+from the process's log; the menus count as evaluated when a property of the model they read changes. A held slider's
+step evaluates none of them (#386). Each other action is held to what it evaluated when its test was written: a
+failure names each evaluation and what SwiftUI says changed it. A view of its own that the tests should count logs
+the same way, with `let _ = Evaluations.areLogged ? Self._logChanges() : ()` at the top of its body.
+
 ### UI tests
 
 The Slow plan runs the UI tests, in `UITests/`. They drive the app as a person does, through its accessibility tree:

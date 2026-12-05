@@ -19,67 +19,7 @@ struct SpektraMacApp: App {
         // Launched by the UI tests, at its default size and place, which it doesn't keep: a saved
         // window size changes what the accessibility audit finds (#337).
         .restorationBehavior(AppDelegate.isUITesting ? .disabled : .automatic)
-        .commands {
-            // Nothing here prints.
-            CommandGroup(replacing: .printItem) {}
-            CommandGroup(after: .newItem) {
-                Button("Open…", systemImage: "folder") { model.isImporting = true }
-                    .keyboardShortcut("o", modifiers: .command)
-                Menu("Open Recent", systemImage: "clock") {
-                    ForEach(model.recentPhotos, id: \.self) { url in
-                        Button(url.lastPathComponent) { model.open(url) }
-                    }
-                    Divider()
-                    Button("Clear Menu") { model.clearRecentPhotos() }
-                        .disabled(model.recentPhotos.isEmpty)
-                }
-                Divider()
-                Button("Save…", systemImage: "square.and.arrow.down") { model.save() }
-                    .keyboardShortcut("s", modifiers: .command)
-                    .disabled(!model.canSave)
-                Button("Export LUT…", systemImage: "cube") { model.exportLUT() }
-                    .keyboardShortcut("e", modifiers: [.command, .shift])
-                    .disabled(!model.canExportLUT)
-                Button("Cancel", systemImage: "xmark.circle") { model.cancel() }
-                    .keyboardShortcut(".", modifiers: .command)
-                    .disabled(!model.canCancel)
-            }
-            InspectorCommands()
-            ViewCommands(model: model)
-            // The user guide on GitHub: there's no help book.
-            CommandGroup(replacing: .help) {
-                Link("SpektraMac Help", destination: URL(string: "https://github.com/nainajnahO/SpektraMac/blob/main/docs/guide.md")!)
-                    .keyboardShortcut("?", modifiers: .command)
-            }
-            // The toolbar's Crop: ⌘K, as in Preview. Off keeps the crop. The turns as Preview's: in
-            // crop mode the part marked turns, otherwise the photo at once.
-            CommandMenu("Image") {
-                Toggle("Crop", isOn: Binding { model.isCropping } set: { crops in
-                    if crops { model.beginCropping() } else { model.endCropping() }
-                })
-                .keyboardShortcut("k")
-                .disabled(!model.canCrop)
-                Divider()
-                Button("Rotate Left") { model.turn(left: 1) }
-                    .keyboardShortcut("l")
-                    .disabled(!model.canTurn)
-                Button("Rotate Right") { model.turn(left: -1) }
-                    .keyboardShortcut("r")
-                    .disabled(!model.canTurn)
-            }
-            CommandMenu("Preset") {
-                Group {
-                    Button("Open Preset…") { model.isImportingPreset = true }
-                        .keyboardShortcut("o", modifiers: [.command, .shift])
-                    Button("Save Preset…") { model.savePreset() }
-                        .keyboardShortcut("s", modifiers: [.command, .shift])
-                    Divider()
-                    MakeDefaultButton(model: model)
-                    Button("Restore Factory Defaults") { model.restoreFactoryDefaults() }
-                }
-                .disabled(!model.canUsePresets)
-            }
-        }
+        .commands { AppCommands(model: model) }
 
         // A window of its own: the settings have the main window's inspector.
         Window("Log", id: "log") {
@@ -93,9 +33,85 @@ struct SpektraMacApp: App {
     }
 }
 
+/// The menus' commands, but for the View menu's (``ViewCommands``). Of their own rather than in the
+/// scene's body, so a change to what they read evaluates them alone, not the windows too, and the
+/// tests can check what they read (#403). Nothing here reads the controls (#386).
+struct AppCommands: Commands {
+    let model: PhotoModel
+
+    var body: some Commands {
+        // Nothing here prints.
+        CommandGroup(replacing: .printItem) {}
+        CommandGroup(after: .newItem) {
+            Button("Open…", systemImage: "folder") { model.isImporting = true }
+                .keyboardShortcut("o", modifiers: .command)
+            Menu("Open Recent", systemImage: "clock") {
+                ForEach(model.recentPhotos, id: \.self) { url in
+                    Button(url.lastPathComponent) { model.open(url) }
+                }
+                Divider()
+                Button("Clear Menu") { model.clearRecentPhotos() }
+                    .disabled(model.recentPhotos.isEmpty)
+            }
+            Divider()
+            Button("Save…", systemImage: "square.and.arrow.down") { model.save() }
+                .keyboardShortcut("s", modifiers: .command)
+                .disabled(!model.canSave)
+            Button("Export LUT…", systemImage: "cube") { model.exportLUT() }
+                .keyboardShortcut("e", modifiers: [.command, .shift])
+                .disabled(!model.canExportLUT)
+            Button("Cancel", systemImage: "xmark.circle") { model.cancel() }
+                .keyboardShortcut(".", modifiers: .command)
+                .disabled(!model.canCancel)
+        }
+        InspectorCommands()
+        ViewCommands(model: model)
+        // The user guide on GitHub: there's no help book.
+        CommandGroup(replacing: .help) {
+            Link("SpektraMac Help", destination: URL(string: "https://github.com/nainajnahO/SpektraMac/blob/main/docs/guide.md")!)
+                .keyboardShortcut("?", modifiers: .command)
+        }
+        // The toolbar's Crop: ⌘K, as in Preview. Off keeps the crop. The turns as Preview's: in
+        // crop mode the part marked turns, otherwise the photo at once.
+        CommandMenu("Image") {
+            Toggle("Crop", isOn: Binding { model.isCropping } set: { crops in
+                if crops { model.beginCropping() } else { model.endCropping() }
+            })
+            .keyboardShortcut("k")
+            .disabled(!model.canCrop)
+            Divider()
+            Button("Rotate Left") { model.turn(left: 1) }
+                .keyboardShortcut("l")
+                .disabled(!model.canTurn)
+            Button("Rotate Right") { model.turn(left: -1) }
+                .keyboardShortcut("r")
+                .disabled(!model.canTurn)
+        }
+        CommandMenu("Preset") {
+            Group {
+                Button("Open Preset…") { model.isImportingPreset = true }
+                    .keyboardShortcut("o", modifiers: [.command, .shift])
+                Button("Save Preset…") { model.savePreset() }
+                    .keyboardShortcut("s", modifiers: [.command, .shift])
+                Divider()
+                MakeDefaultButton(model: model)
+                Button("Restore Factory Defaults") { model.restoreFactoryDefaults() }
+            }
+            .disabled(!model.canUsePresets)
+        }
+    }
+}
+
+/// Whether the window's views log each evaluation of their body, with what changed it (SwiftUI's
+/// `_logChanges()`): only while the evaluation tests count them (#403), as each costs a log entry.
+enum Evaluations {
+    static var areLogged = false
+}
+
 /// Preset › Make Default for the film, in a view of its own: its title reads the film from the
 /// controls, and read in the scene's body, every step of a slider evaluated the menus and the
-/// windows again (#386), as Print | Film once did the toolbar (``ShowPicker``).
+/// windows again (#386), as Print | Film once did the toolbar (``ShowPicker``). Read in
+/// ``AppCommands``' body, it would evaluate all the menus again (`EvaluationTests`).
 private struct MakeDefaultButton: View {
     let model: PhotoModel
 
