@@ -21,8 +21,10 @@ import UniformTypeIdentifiers
 /// menus are `Commands`, which can't log: they count as evaluated when a property of the model they
 /// read changes, as SwiftUI's Observation tracks it.
 ///
-/// Where the issue sets no rule, a test holds an action to what it evaluated when the test was
-/// written: more is a regression to look at, fewer a ceiling to lower.
+/// Where the issue sets no rule, a test holds an action to the most it evaluated in 25 runs when the
+/// test was written, and one more: whether two of the model's changes land in one update of the
+/// window or two depends on timing, which moved each count by one. More is a regression to look
+/// at, fewer a ceiling to lower. What none of them evaluated stays at none.
 @Suite(.serialized)
 final class EvaluationTests {
     private let folder = URL.temporaryDirectory.appending(path: "EvaluationTests-\(UUID().uuidString)")
@@ -87,7 +89,7 @@ final class EvaluationTests {
             model.isAdjusting = false
         } until: { $0.contains(where: isFinished) && $0.contains(where: isStrips) }
         #expect(!drag.menus && drag.toolbar == 0 && drag.strip == 0, "\(drag)")
-        #expect(drag.window <= 4, "\(drag)")
+        #expect(drag.window <= 5, "\(drag)")
         #expect(drag.renders.count(where: isPreview) <= 5, "\(drag.renders)")
         #expect(drag.renders.count(where: isFinished) == 1, "\(drag.renders)")
     }
@@ -101,7 +103,7 @@ final class EvaluationTests {
         let opening = try await evaluations { model.open(urls) } until: { $0.contains(where: isStrips) }
         // The strip shows, so a test that finds it unevaluated means something.
         #expect(opening.strip >= 1, "\(opening)")
-        #expect(opening.isAtMost((window: 6, toolbar: 0, settings: 3, strip: 2)), "\(opening)")
+        #expect(opening.isAtMost((window: 8, toolbar: 0, settings: 4, strip: 3)), "\(opening)")
         #expect(opening.renders.count(where: isPreview) == 1, "\(opening.renders)")
     }
 
@@ -109,7 +111,7 @@ final class EvaluationTests {
     @Test(.tags(.logic)) func nextPhoto() async throws {
         try await open(2)
         let next = try await evaluations { model.step(by: 1) } until: { $0.contains(where: isStrips) }
-        #expect(next.isAtMost((window: 5, toolbar: 0, settings: 4, strip: 0)), "\(next)")
+        #expect(next.isAtMost((window: 7, toolbar: 0, settings: 5, strip: 0)), "\(next)")
     }
 
     // MARK: The window
@@ -122,7 +124,7 @@ final class EvaluationTests {
             try await settle()
             model.cancelCropping()
         } until: { _ in !model.isCropping }
-        #expect(crop.isAtMost((window: 3, toolbar: 3, settings: 0, strip: 0)), "\(crop)")
+        #expect(crop.isAtMost((window: 4, toolbar: 4, settings: 0, strip: 0)), "\(crop)")
     }
 
     /// Undo of a slider's change: a preview and the finished render, as the change did, and none of
@@ -138,7 +140,7 @@ final class EvaluationTests {
         try await settle()
         let undo = try await evaluations { undoManager.undo() } until: { $0.contains(where: isStrips) }
         #expect(!undo.menus && undo.toolbar == 0 && undo.strip == 0, "\(undo)")
-        #expect(undo.isAtMost((window: 3, toolbar: 0, settings: 3, strip: 0)), "\(undo)")
+        #expect(undo.isAtMost((window: 4, toolbar: 0, settings: 5, strip: 0)), "\(undo)")
     }
 
     // MARK: Counting
