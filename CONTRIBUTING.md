@@ -73,6 +73,11 @@ missing its data fails instead of being skipped. In a worktree, which has no `go
 It prints only what failed and what didn't run, keeps the full logs in the folder it names, and deletes the Debug app
 the run built, so that copy doesn't show in Spotlight or Finder's Open With.
 
+Run on a commit that's on GitHub, with nothing uncommitted, it records its result there as the commit's `gate/fast`
+status, which main's rules require before a pull request merges: commit, push, then run it. If anything is uncommitted,
+or the repository changes while it runs, it says so and records no result. Two runs at once, as agents in two worktrees
+make, take turns: they'd share the GPU and run two copies of the app.
+
 ### UI tests
 
 The same command also runs the UI tests, in `UITests/`. They drive the app as a person does, through its
