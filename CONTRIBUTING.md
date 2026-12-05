@@ -45,7 +45,7 @@ The tests run from two test plans of the shared SpektraMac scheme:
 - **Fast**, [`Fast.xctestplan`](Fast.xctestplan), for every pull request: the engine's tests, in `Engine/Tests/`, and
   the app's logic tests, in `AppTests/`. About a minute once built.
 - **Slow**, [`Slow.xctestplan`](Slow.xctestplan), for when you can leave the Mac alone: the UI tests, in `UITests/`.
-  About five and a half minutes, and they take over the screen.
+  About ten minutes, and they take over the screen.
 
 The gate, which every pull request passes before it merges, runs the Fast plan:
 
@@ -142,7 +142,7 @@ whether a control is greyed out, what a menu item says, how a Reset arrow looks 
 accessibility audit (`performAccessibilityAudit()`) of the main window with each settings tab showing, with the
 exposure off a mark, and of the Log window, in light and in dark mode. Any audit finding fails the test.
 
-They take over the screen for about five and a half minutes, so run them when you can leave the Mac alone. macOS lets a
+They take over the screen for about ten minutes, so run them when you can leave the Mac alone. macOS lets a
 test drive an app only in Automation Mode, and by default turning it on asks for an administrator's password each time.
 Once, in Terminal, run this and enter your password, and after that the tests run unattended:
 
@@ -171,14 +171,17 @@ there's no baseline, and the tests only report.
 | Metric | Most over the baseline | Most spread |
 |---|---|---|
 | Instructions | 10 % | 20 % |
-| Cycles, CPU time | 15 % | 20 % |
+| Cycles | 15 % | 20 % |
+| CPU time | 30 % | 20 % |
 | Energy | 25 % | 25 % |
 | GPU time | 30 % | 35 % |
 
-Instructions vary least, 1 to 2 % between runs, and catch the most: a second preview render at each step of a slider
-added 18 % to the step's instructions, 25 % to its energy, 28 % to its GPU time and 7.5 % to its CPU time. Energy and
-time vary with how warm the Mac is and which of its cores do the work: a settings tab's energy read 17 % apart in two
-runs. An action whose GPU time is under 10 ms renders nothing, and has no GPU baseline.
+Instructions and cycles vary least, 1 to 2 % between runs, and instructions catch the most: a second preview render at
+each step of a slider added 17 % to the step's instructions, 19 % to its energy, 26 % to its GPU time and 10 % to its
+CPU time. CPU time and energy depend on the clock speed macOS runs the app at, which depends on what the Mac did just
+before: right after the Fast plan, the same work took up to 20 % more CPU time, and 10 to 20 % less energy, than on
+the Mac rested, with the same instructions and cycles. An action whose GPU time is under 10 ms renders nothing, and has
+no GPU baseline.
 
 Left alone for 10 seconds with a photo open, the app is held to budgets instead, on any Mac: 0.1 s of CPU, 100 mJ,
 10 ms of GPU, and 17 wakeups of its threads, which a timer firing each second goes over even when it does nothing.

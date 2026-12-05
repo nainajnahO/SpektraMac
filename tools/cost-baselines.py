@@ -20,7 +20,7 @@ from pathlib import Path
 LIMITS = {
     "com.apple.dt.XCTMetric_CPU-nainajnahO.SpektraMac.instructions_retired": (10, 20),
     "com.apple.dt.XCTMetric_CPU-nainajnahO.SpektraMac.cycles": (15, 20),
-    "com.apple.dt.XCTMetric_CPU-nainajnahO.SpektraMac.time": (15, 20),
+    "com.apple.dt.XCTMetric_CPU-nainajnahO.SpektraMac.time": (30, 20),
     "nainajnahO.SpektraMac.energy": (25, 25),
     "nainajnahO.SpektraMac.gpuTime": (30, 35),
 }
