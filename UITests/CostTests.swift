@@ -90,6 +90,8 @@ extension SpektraMacUITests {
         Thread.sleep(forTimeInterval: 3)
         let process = try XCTUnwrap(launchedProcess(), "the app's process")
         let (before, gpuTimeBefore) = (try usage(of: process), gpuTime(of: process))
+        // It has rendered its photo: none at all means it can't be read.
+        guard gpuTimeBefore > 0 else { throw GPUTimeError(process: process) }
         Thread.sleep(forTimeInterval: 10)
         let (after, gpuTimeAfter) = (try usage(of: process), gpuTime(of: process))
         let cpu = Double(after.ri_user_time + after.ri_system_time - before.ri_user_time - before.ri_system_time) * timebase / 1e9
@@ -251,14 +253,17 @@ final class GPUTimeMetric: NSObject, XCTMetric {
 
     func reportMeasurements(from startTime: XCTPerformanceMeasurementTimestamp,
                             to endTime: XCTPerformanceMeasurementTimestamp) throws -> [XCTPerformanceMeasurement] {
-        [XCTPerformanceMeasurement(identifier: "nainajnahO.SpektraMac.gpuTime", displayName: "GPU Time",
-                                   doubleValue: Double(end - start) / 1e9, unitSymbol: "s", polarity: .prefersSmaller)]
+        // The app has rendered its photo before the measuring starts: none at all means it can't be read.
+        guard start > 0 else { throw GPUTimeError(process: process) }
+        return [XCTPerformanceMeasurement(identifier: "nainajnahO.SpektraMac.gpuTime", displayName: "GPU Time",
+                                          doubleValue: Double(end - start) / 1e9, unitSymbol: "s", polarity: .prefersSmaller)]
     }
 }
 
 /// The GPU time `process` has used so far, in nanoseconds: the sum of `accumulatedGPUTime` over the
 /// GPU's user clients it opened, children of the GPU in the I/O Registry, as `ioreg -c
-/// AGXDeviceUserClient` lists them. 0 before it has opened one.
+/// AGXDeviceUserClient` lists them. 0 before it has opened one, or if the registry no longer says:
+/// `AppUsage` isn't documented.
 func gpuTime(of process: pid_t) -> UInt64 {
     let gpu = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOAccelerator"))
     guard gpu != IO_OBJECT_NULL else { return 0 }
@@ -295,6 +300,11 @@ let timebase: Double = {
     mach_timebase_info(&info)
     return Double(info.numer) / Double(info.denom)
 }()
+
+struct GPUTimeError: Error, CustomStringConvertible {
+    let process: pid_t
+    var description: String { "No GPU time of process \(process) in the I/O Registry" }
+}
 
 struct UsageError: Error, CustomStringConvertible {
     let process: pid_t
