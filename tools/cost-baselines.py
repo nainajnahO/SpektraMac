@@ -24,6 +24,9 @@ LIMITS = {
     "nainajnahO.SpektraMac.energy": (25, 25),
     "nainajnahO.SpektraMac.gpuTime": (30, 35),
 }
+# A drag renders a preview each time the last one is done while the pointer moves, so how many depends on timing:
+# its instructions read up to 11 % over its baseline in five runs, where the step's held within 1 %.
+LIMITS_OF_A_DRAG = {"com.apple.dt.XCTMetric_CPU-nainajnahO.SpektraMac.instructions_retired": (20, 20)}
 # Under 10 ms, an action's GPU time isn't a render: there's nothing to hold, and its spread is most of it.
 LEAST_GPU_TIME = 0.01
 TARGET = "5E0000000000000000000065"  # SpektraMacUITests
@@ -46,7 +49,7 @@ with open(sys.argv[1], encoding="utf-8", errors="replace") as log:
         name, test, average, metric = match.groups()
         if metric.endswith(".gpuTime") and float(average) < LEAST_GPU_TIME:
             continue
-        regression, deviation = LIMITS[metric]
+        regression, deviation = (LIMITS_OF_A_DRAG if test == "testCostOfASliderDrag" else {}).get(metric, LIMITS[metric])
         classes.setdefault(name, {}).setdefault(f"{test}()", {})[metric] = {
             "baselineAverage": float(average),
             "baselineIntegrationDisplayName": "Local Baseline",

@@ -233,8 +233,10 @@ Instructions and cycles vary least, 1 to 2 % between runs, and instructions catc
 each step of a slider added 17 % to the step's instructions, 19 % to its energy, 26 % to its GPU time and 10 % to its
 CPU time. CPU time and energy depend on the clock speed macOS runs the app at, which depends on what the Mac did just
 before: right after the Fast plan, the same work took up to 20 % more CPU time, and 10 to 20 % less energy, than on
-the Mac rested, with the same instructions and cycles. An action whose GPU time is under 10 ms renders nothing, and has
-no GPU baseline.
+the Mac rested, with the same instructions and cycles. A drag of the strip renders a preview each time the last one is
+done while the pointer moves, so how many depends on timing: its instructions are held to 20 % over their baseline, as
+they read up to 11 % over it in five runs. An action whose GPU time is under 10 ms renders nothing, and has no GPU
+baseline.
 
 Left alone for 10 seconds with a photo open, the app is held to budgets instead, on any Mac: 0.1 s of CPU, 100 mJ,
 10 ms of GPU, and 17 wakeups of its threads, which a timer firing each second goes over even when it does nothing.
