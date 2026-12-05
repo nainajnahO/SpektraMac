@@ -108,6 +108,25 @@ final class PhotoModelTests {
         #expect(!after.contains { $0.hasPrefix("Rendered screen size") || $0.hasPrefix("Rendered full resolution") }, "\(after)")
     }
 
+    /// A menu's choices, rendered ahead while it's open, show finished the moment one is chosen,
+    /// with no preview first (#402).
+    @Test(.tags(.logic)) func choicesRenderedAheadShowAtOnce() async throws {
+        let model = try await openedModel()
+        var grainless = model.controls
+        grainless.grain.toggle()
+        var halationless = model.controls
+        halationless.halation.toggle()
+        let start = model.log.count
+        model.preload([grainless, halationless])
+        try await until { messages(of: model, since: start).contains { $0.hasPrefix("Rendered 2 choices ahead") } }
+
+        let chosen = model.log.count
+        model.controls = halationless
+        try await until { messages(of: model, since: chosen).contains { $0.hasPrefix("Showed the kept screen size") } }
+        let shown = messages(of: model, since: chosen)
+        #expect(!shown.contains { $0.hasPrefix("Rendered preview") }, "\(shown)")
+    }
+
     // MARK: Reset
 
     /// Reset returns an adjustment to the film's saved defaults, and ``PhotoModel/isAtDefaults(_:)``
@@ -317,6 +336,26 @@ final class PhotoModelTests {
         model.film = "kodak_gold_200"
         #expect(model.filmName != film)
         #expect(model.presetFile?.filename == "\(film).json")
+    }
+
+    /// Share and Copy send the finished photo as a JPEG named as asked, at the photo's size, in a
+    /// folder of its own; in crop mode there's none to send (#402).
+    @Test(.tags(.logic)) func sharedFileIsTheFinishedPhoto() async throws {
+        let model = try await openedModel()
+        let start = model.log.count
+        let url = try await model.finishedFile(named: "Shared")
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        #expect(url.lastPathComponent == "Shared.jpg")
+        let source = try #require(CGImageSourceCreateWithURL(url as CFURL, nil))
+        #expect(CGImageSourceGetType(source) as String? == UTType.jpeg.identifier)
+        let properties = try #require(CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any])
+        #expect(properties[kCGImagePropertyPixelWidth] as? Int == 1200 && properties[kCGImagePropertyPixelHeight] as? Int == 800)
+        #expect(messages(of: model, since: start).contains { $0.hasPrefix("Rendered Shared.jpg to share") })
+
+        #expect(model.finishedPhoto != nil)
+        model.beginCropping()
+        #expect(model.finishedPhoto == nil)
+        model.cancelCropping()
     }
 
     // MARK: Opening
@@ -887,6 +926,21 @@ final class PhotoModelTests {
         model.beginCropping()
         #expect(model.markedFraming == framing)
         #expect(!model.hasCropChanges)
+        model.cancelCropping()
+    }
+
+    /// Reset marks all of the photo again, unturned and unstraightened, and crop mode stays; with
+    /// all of it marked there's nothing to reset (#402).
+    @Test(.tags(.logic)) func resetCropMarksAllOfThePhotoAgain() async throws {
+        let model = try await openedModel()
+        model.beginCropping()
+        #expect(!model.canResetCrop)
+        model.turn(left: 1)
+        model.straighten(to: 4)
+        #expect(model.canResetCrop)
+        model.resetCrop()
+        #expect(model.isCropping && !model.canResetCrop)
+        #expect(model.markedFraming.quarterTurns == 0 && model.markedFraming.angle == 0)
         model.cancelCropping()
     }
 

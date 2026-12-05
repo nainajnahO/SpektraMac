@@ -13,6 +13,18 @@
     "defaultTestExecutionTimeAllowance" : 120,
     "environmentVariableEntries" : [
       {
+        "key" : "MTL_DEBUG_LAYER",
+        "value" : "1"
+      },
+      {
+        "key" : "MTL_SHADER_VALIDATION",
+        "value" : "1"
+      },
+      {
+        "key" : "MTL_SHADER_VALIDATION_ABORT_ON_FAULT",
+        "value" : "1"
+      },
+      {
         "key" : "SPEKTRA_GOLDEN_REQUIRED",
         "value" : "1"
       }
