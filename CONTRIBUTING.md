@@ -40,57 +40,107 @@ the interface alike.
 Build and run the app as in the README's [Build from source](README.md#build-from-source): macOS 27 or newer,
 Xcode 27, and your own signing team or **Sign to Run Locally**.
 
-Run the engine's tests with:
+The tests run from two test plans of the shared SpektraMac scheme:
 
-```sh
-swift test -c release -Xswiftc -enable-testing --package-path Engine
-```
+- **Fast**, [`Fast.xctestplan`](Fast.xctestplan), for every pull request: the engine's tests, in `Engine/Tests/`, and
+  the app's logic tests, in `AppTests/`. About a minute once built.
+- **Slow**, [`Slow.xctestplan`](Slow.xctestplan), for when you can leave the Mac alone: the UI tests, in `UITests/`.
+  About four minutes, and they take over the screen.
 
-Optimized, they take about a minute on an M1 Pro instead of six; `-enable-testing` keeps the `@testable import` they
-rely on.
-
-Run the app's tests, in `AppTests/`, with:
-
-```sh
-xcodebuild test -project SpektraMac.xcodeproj -scheme SpektraMac -destination 'platform=macOS'
-```
-
-They run `PhotoModel` in the app with the real engine, in about 10 seconds once built: what the Log says rendered,
-what's set and what Undo is called. Each test keeps its settings in its own temporary folder and leaves its photos out
-of File › Open Recent, so a run leaves yours as they were. The app's window opens while they run. What they can't see,
-such as what's on screen or how a drag feels, a pull request still says you tried in the app.
-
-To run the engine's tests and the app's, not the UI tests below, and be sure every test ran:
+The gate, which every pull request passes before it merges, runs the Fast plan:
 
 ```sh
 tools/test.sh
 ```
 
-`swift test` calls a run passed with tests cancelled, as the parity tests are without their reference data (a test
-with arguments shows as passed even when each of its cases was), and `xcodebuild test` does when its filter matches
-nothing. The script fails on both, naming the tests: it sets `SPEKTRA_GOLDEN_REQUIRED`, with which a parity test
-missing its data fails instead of being skipped. In a worktree, which has no `golden/`, it reads the main checkout's.
-It prints only what failed and what didn't run, keeps the full logs in the folder it names, and deletes the Debug app
-the run built, so that copy doesn't show in Spotlight or Finder's Open With.
+To run the Slow plan the same way:
 
-Run on a commit that's on GitHub, with nothing uncommitted, it records its result there as the commit's `gate/fast`
-status, which main's rules require before a pull request merges: commit, push, then run it. If anything is uncommitted,
-or the repository changes while it runs, it says so and records no result. Two runs at once, as agents in two worktrees
-make, take turns: they'd share the GPU and run two copies of the app.
+```sh
+tools/test.sh --slow
+```
+
+Xcode calls a run passed with tests cancelled or skipped, as the parity tests are without their reference data (a test
+with arguments shows as passed even when some of its cases didn't run), and says it succeeded when a filter matches
+nothing. The script reads the run's result bundle and fails on a test that failed, on a test or one of its arguments
+that was cancelled or skipped, and on a target of the plan that ran no test, naming them. In a worktree, which has no
+`golden/`, it reads the main checkout's. It prints only what failed and what didn't run, keeps the full log and the
+result bundle in the folder it names, and deletes the app the run built, so that copy doesn't show in Spotlight or
+Finder's Open With.
+
+It runs the plan in Release, where the engine's tests take about 30 seconds on an M1 Pro instead of six minutes. A test
+plan can't choose a build configuration, and Release isn't built for the tests' `@testable import`, so the script sets
+both. Without its checks, the Fast plan alone is:
+
+```sh
+xcodebuild test -project SpektraMac.xcodeproj -scheme SpektraMac -testPlan Fast -destination 'platform=macOS' -configuration Release ENABLE_TESTABILITY=YES
+```
+
+Product › Test in Xcode runs the Fast plan in Debug, as the scheme's Test action builds Debug, so there the engine's
+tests take the six minutes. They also run on their own, without the app (`-enable-testing` keeps the `@testable import`
+they rely on):
+
+```sh
+swift test -c release -Xswiftc -enable-testing --package-path Engine
+```
+
+Run on a commit that's on GitHub, with nothing uncommitted, the gate records its result there as the commit's
+`gate/fast` status, which main's rules require before a pull request merges: commit, push, then run it. If anything is
+uncommitted, or the repository changes while it runs, it says so and records no result. The Slow plan records none. Two
+runs at once, as agents in two worktrees make, take turns: they'd share the GPU and run two copies of the app.
+
+### Test plans and tags
+
+Each plan holds its run's settings, rather than the script: environment variables, code coverage, time limits,
+repetitions, sanitizers.
+
+- **Fast** sets `SPEKTRA_GOLDEN_REQUIRED`, with which a parity test missing its data fails instead of being skipped. It
+  gathers no code coverage, which makes the engine's tests about three times as slow, and fails a test that runs longer
+  than two minutes.
+- **Slow** gathers no code coverage either, and fails a test that runs longer than five minutes.
+
+Neither repeats a test, nor runs under a sanitizer.
+
+Each Swift Testing test names its kind with a tag, declared in its target's `Tags.swift`:
+
+- `parity`: reads Spektrafilm's reference data in `golden/`, so it can't run without it; and `portReport`, which reads
+  what `tools/port_report.py` hands it instead.
+- `logic`: the rest of the engine's tests, and the app's: what the code works out from what it's given.
+
+A new test takes its kind's tag. The UI tests use XCTest, which has no tags, and the Slow plan runs their whole target.
+
+A plan picks tests by tag for each of its targets, with `selectedTags` or `skippedTags`. Without `golden/`, for
+instance, you can run the Fast plan without the parity tests by giving the engine's target this, in a change you don't
+commit:
+
+```json
+{
+  "skippedTags" : {
+    "tags" : [ "parity" ]
+  },
+  "target" : {
+    "containerPath" : "container:Engine",
+    "identifier" : "SpektraEngineTests",
+    "name" : "SpektraEngineTests"
+  }
+}
+```
+
+With more than one tag, a test is picked only if it has them all; add `"mode" : "or"` beside `"tags"` to pick a test
+with any of them.
+
+### App tests
+
+The app's tests run `PhotoModel` in the app with the real engine, in about 15 seconds once built: what the Log says
+rendered, what's set and what Undo is called. Each test keeps its settings in its own temporary folder and leaves its
+photos out of File › Open Recent, so a run leaves yours as they were. The app's window opens while they run. What they
+can't see, such as what's on screen or how a drag feels, a pull request still says you tried in the app.
 
 ### UI tests
 
-The same command also runs the UI tests, in `UITests/`. They drive the app as a person does, through its
-accessibility tree: whether a control is greyed out, what a menu item says, how a Reset arrow looks enabled and
-disabled, and Xcode's accessibility audit (`performAccessibilityAudit()`) of the main window with each settings tab
-showing, with the exposure off a mark, and of the Log window, in light and in dark mode. Any audit finding fails the
-test. To run only them:
-
-```sh
-xcodebuild test -project SpektraMac.xcodeproj -scheme SpektraMac -destination 'platform=macOS' -only-testing:SpektraMacUITests
-```
-
-`tools/test.sh --ui` runs them along with the others.
+The Slow plan runs the UI tests, in `UITests/`. They drive the app as a person does, through its accessibility tree:
+whether a control is greyed out, what a menu item says, how a Reset arrow looks enabled and disabled, and Xcode's
+accessibility audit (`performAccessibilityAudit()`) of the main window with each settings tab showing, with the
+exposure off a mark, and of the Log window, in light and in dark mode. Any audit finding fails the test.
 
 They take over the screen for about four minutes, so run them when you can leave the Mac alone. macOS lets a test drive
 an app only in Automation Mode, and by default turning it on asks for an administrator's password each time. Once, in
@@ -130,7 +180,7 @@ After changing how `PhotoModel`'s tasks share its state, also run the app's test
 report nothing:
 
 ```sh
-xcodebuild test -project SpektraMac.xcodeproj -scheme SpektraMac -destination 'platform=macOS' -enableThreadSanitizer YES
+xcodebuild test -project SpektraMac.xcodeproj -scheme SpektraMac -testPlan Fast -destination 'platform=macOS' -only-testing:SpektraMacTests -enableThreadSanitizer YES
 ```
 
 ### Reference data
@@ -144,7 +194,8 @@ The dumps (about 580 MB) aren't in the repository; make them with that Spektrafi
 ~/.local/share/uv/tools/spektrafilm/bin/python tools/golden.py
 ```
 
-Without `golden/`, those tests are skipped. `golden/manifest.json` (committed) names the commit and holds a checksum of
+Without `golden/`, `swift test` skips those tests and the Fast plan fails them (see [Test plans and
+tags](#test-plans-and-tags) to leave them out). `golden/manifest.json` (committed) names the commit and holds a checksum of
 every file, so `git diff` shows whether a regeneration changed anything. `tools/export_tables.py` exported the engine's
 bundled data in `Engine/Sources/SpektraEngine/Resources/` the same way. The top of each script says what it writes.
 
