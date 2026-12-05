@@ -516,11 +516,12 @@ final class SpektraMacUITests: XCTestCase {
         try expectOpensOrSaysWhy(file)
     }
 
-    /// A photo deleted as soon as the app is asked to open it, while it reads it or before.
+    /// A photo deleted while the app opens it: as soon as the window says it's opening one. Deleted
+    /// before, Launch Services drops it and the app never hears of it.
     @MainActor func testOpeningAPhotoDeletedWhileItOpens() throws {
         try launch()
         defer { quit() }
-        try expectOpensOrSaysWhy(try writeImage(named: "Deleted.jpg", width: 8000, height: 6000), deletingIt: true)
+        try expectOpensOrSaysWhy(try writeImage(named: "Deleted.jpg", width: 12000, height: 9000), deletingIt: true)
     }
 
     /// A folder of 300 photos, chosen in File › Open…, opens on its first, with all of them in the
@@ -531,7 +532,9 @@ final class SpektraMacUITests: XCTestCase {
         defer { quit() }
         let hundreds = folder.appending(path: "Hundreds", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: hundreds, withIntermediateDirectories: true)
-        let photos = try (1...300).map { try writeImage(named: "Hundreds/\(String(format: "%03d", $0)).jpg", width: 600, height: 400) }
+        let photos = try (1...300).map {
+            try writeImage(named: "Hundreds/\(String(format: "%03d", $0)).jpg", width: 600, height: 400)
+        }
         let before = try photos.map { try Data(contentsOf: $0) }
         // The panel opens the folder Go to Folder (⇧⌘G) goes into, with nothing in it chosen.
         app.typeKey("o", modifierFlags: .command)
@@ -550,16 +553,24 @@ final class SpektraMacUITests: XCTestCase {
         XCTAssert(try photos.map { try Data(contentsOf: $0) } == before, "the photos as they were")
     }
 
-    /// What became of a file asked to open.
-    private enum Outcome { case opened, refused }
+    /// What became of a file asked to open. `unread`: shown from what the app read first, then the
+    /// window said it couldn't read the rest, as when the file goes meanwhile.
+    private enum Outcome { case opened, refused, unread }
 
-    /// Opens `file` as Finder's Open With does, deleting it straight after if `deletingIt`, and
+    /// Opens `file` as Finder's Open With does, deleting it as it opens if `deletingIt`, and
     /// waits till it shows or the app says it couldn't open it, then closes the app's alert. Either
     /// will do; a crash, a hang or a change to the file won't.
     @MainActor private func expectOpensOrSaysWhy(_ file: URL, deletingIt: Bool = false) throws {
         let before = try Data(contentsOf: file)
         openInApp([file])
         if deletingIt {
+            let window = app.windows["main"]
+            let deadline = Date.now + 30
+            while Date.now < deadline {
+                let title = window.title
+                if title.contains("Opening") || title.hasPrefix(file.lastPathComponent) { break }
+                Thread.sleep(forTimeInterval: 0.05)
+            }
             try FileManager.default.removeItem(at: file)
         }
         let outcome = waitTillSettled(on: file.lastPathComponent)
@@ -576,7 +587,7 @@ final class SpektraMacUITests: XCTestCase {
     }
 
     /// Waits up to two minutes till the window shows the photo `name` rendered, or says the app
-    /// couldn't open it; nil if neither, as when it hangs.
+    /// couldn't open or read it; nil if none, as when it hangs.
     @MainActor private func waitTillSettled(on name: String) -> Outcome? {
         let window = app.windows["main"]
         let deadline = Date.now + 120
@@ -587,6 +598,9 @@ final class SpektraMacUITests: XCTestCase {
             }
             if title.contains("Couldn't open “\(name)”") {
                 return .refused
+            }
+            if title.contains("Could not read the original of \(name)") {
+                return .unread
             }
             Thread.sleep(forTimeInterval: 0.2)
         }
