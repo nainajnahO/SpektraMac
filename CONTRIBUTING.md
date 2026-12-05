@@ -45,7 +45,7 @@ The tests run from two test plans of the shared SpektraMac scheme:
 - **Fast**, [`Fast.xctestplan`](Fast.xctestplan), for every pull request: the engine's tests, in `Engine/Tests/`, and
   the app's logic tests, in `AppTests/`. About a minute once built.
 - **Slow**, [`Slow.xctestplan`](Slow.xctestplan), for when you can leave the Mac alone: the UI tests, in `UITests/`.
-  About four minutes, and they take over the screen.
+  About five and a half minutes, and they take over the screen.
 
 The gate, which every pull request passes before it merges, runs the Fast plan:
 
@@ -142,9 +142,9 @@ whether a control is greyed out, what a menu item says, how a Reset arrow looks 
 accessibility audit (`performAccessibilityAudit()`) of the main window with each settings tab showing, with the
 exposure off a mark, and of the Log window, in light and in dark mode. Any audit finding fails the test.
 
-They take over the screen for about four minutes, so run them when you can leave the Mac alone. macOS lets a test drive
-an app only in Automation Mode, and by default turning it on asks for an administrator's password each time. Once, in
-Terminal, run this and enter your password, and after that the tests run unattended:
+They take over the screen for about five and a half minutes, so run them when you can leave the Mac alone. macOS lets a
+test drive an app only in Automation Mode, and by default turning it on asks for an administrator's password each time.
+Once, in Terminal, run this and enter your password, and after that the tests run unattended:
 
 ```sh
 automationmodetool enable-automationmode-without-authentication
