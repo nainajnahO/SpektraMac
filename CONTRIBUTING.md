@@ -155,7 +155,9 @@ Mac's appearance or the time of day. That has its limits:
   tabs are pictured as the settings panel alone.
 - The Log window is pictured with no messages, as each message has the time it was written.
 - The pictures are of the Mac they were approved on: another Mac or macOS version may draw some text or the photo a
-  pixel differently. Then look at the differences and approve the new pictures.
+  pixel differently, and another region writes its numbers otherwise (the approved ones have a decimal comma), as
+  another accent colour draws the checkboxes and the chosen thumbnail. Then look at the differences and approve the
+  new pictures.
 
 A picture matches only if every pixel's every channel does: drawing the same commit gives the same pixels run after
 run, so a tolerance would only hide changes. When one differs, the test fails naming it and how many pixels differ, and
