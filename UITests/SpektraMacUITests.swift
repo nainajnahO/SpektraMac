@@ -12,9 +12,9 @@ import XCTest
 /// opens photos of its own as Finder's Open With does: the installed app's settings and Open Recent
 /// stay as they were (#337).
 final class SpektraMacUITests: XCTestCase {
-    private var app: XCUIApplication!
+    var app: XCUIApplication!
     /// The test's photos, removed after.
-    private var folder: URL!
+    var folder: URL!
 
     // MARK: Reset arrows
 
@@ -472,11 +472,11 @@ final class SpektraMacUITests: XCTestCase {
     // MARK: Helpers
 
     /// The settings tabs, in order: ⌥⌘1, ⌥⌘2 and ⌥⌘3 show them.
-    private enum Tab: Int, CaseIterable { case camera = 1, film, print }
+    enum Tab: Int, CaseIterable { case camera = 1, film, print }
 
     /// Launches the app, in `appearance` if given, and opens `photos` photos in it together: the
     /// first of them shows.
-    @MainActor private func launch(appearance: String? = nil, photos: Int = 1) throws {
+    @MainActor func launch(appearance: String? = nil, photos: Int = 1) throws {
         continueAfterFailure = true
         folder = URL.temporaryDirectory.appending(path: "SpektraMacUITests-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -502,7 +502,7 @@ final class SpektraMacUITests: XCTestCase {
     }
 
     /// Chooses `item` from the View menu.
-    @MainActor private func chooseFromViewMenu(_ item: String) {
+    @MainActor func chooseFromViewMenu(_ item: String) {
         app.menuBarItems["View"].click()
         app.menuBarItems["View"].menuItems[item].click()
     }
@@ -515,7 +515,7 @@ final class SpektraMacUITests: XCTestCase {
     }
 
     /// Quits the app, which keeps its settings apart from the installed app's (`-UITesting`).
-    @MainActor private func quit() {
+    @MainActor func quit() {
         app.terminate()
         try? FileManager.default.removeItem(at: folder)
     }
@@ -544,7 +544,7 @@ final class SpektraMacUITests: XCTestCase {
         return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: " ")
     }
 
-    @MainActor private func showTab(_ tab: Tab) {
+    @MainActor func showTab(_ tab: Tab) {
         app.typeKey("\(tab.rawValue)", modifierFlags: [.command, .option])
     }
 
@@ -560,7 +560,7 @@ final class SpektraMacUITests: XCTestCase {
     }
 
     /// The settings panel.
-    @MainActor private var panel: XCUIElement {
+    @MainActor var panel: XCUIElement {
         app.windows["main"].scrollViews.firstMatch
     }
 
@@ -631,7 +631,7 @@ final class SpektraMacUITests: XCTestCase {
     }
 
     /// A 1200 × 800 JPEG in the test's folder: a gradient from dark blue to light orange.
-    @MainActor private func writePhoto(named name: String) throws -> URL {
+    @MainActor func writePhoto(named name: String) throws -> URL {
         let (width, height) = (1200, 800)
         let context = try XCTUnwrap(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
                                               space: CGColorSpace(name: CGColorSpace.sRGB)!,
