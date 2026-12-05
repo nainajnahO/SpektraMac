@@ -9,9 +9,18 @@
 # matches nothing. Prints what failed and what didn't run; the full log and the result bundle stay in the
 # folder it names.
 #
+# Then it runs the plan's tests that the branch adds or changes again, until one fails, so that a test
+# that fails one run in five doesn't merge on a lucky run (#401). A test plan repeats every test or none,
+# so the script picks them: a test is changed when a line the branch changes since it left origin/main is
+# in its function, or the nearest function above the line is the test.
+#
 # The plans run in Release, as the engine's parity tests take about six times as long unoptimized. A plan
 # can't choose a build configuration, and Release isn't built for the tests' @testable imports, so both are
 # set here. The scheme's Test action stays on Debug, so that Product › Test builds in Xcode.
+#
+# The app it builds has a bundle id of its own, nainajnahO.SpektraMac.Tests, so that quitting the installed
+# app, by hand or to install a new build, doesn't quit the copy the tests run (#401), and the copy's
+# settings and kept edits stay in a container of their own.
 #
 # golden/ isn't in the repository, so a worktree has none: unless SPEKTRA_GOLDEN is set, the parity
 # tests read the main checkout's.
@@ -20,8 +29,8 @@
 # Services, and Spotlight finds them, so they show beside the installed app. The script unregisters
 # and deletes them; the next run makes them again from what's built.
 #
-# The Fast plan's result goes to GitHub as the gate/fast status of the commit it tested, which main's rules
-# require before a merge (#401): only when nothing is uncommitted, before the run and after it, and
+# The result goes to GitHub as the gate/fast or gate/slow status of the commit it tested, which main's
+# rules require before a merge (#401): only when nothing is uncommitted, before the run and after it, and
 # the commit is on GitHub. Two runs at once, as agents in two worktrees make, would share the GPU and
 # run two copies of the app, so one waits for the other.
 set -euo pipefail
@@ -29,9 +38,13 @@ repo=$(cd "$(dirname "$0")/.." && pwd)
 logs=$(mktemp -d)
 status=0
 
+# How often a changed test runs, and how long xcodebuild may take, build included, before it's stopped:
+# a run can hang before its first test, where a plan's time limits don't reach, as every run did while
+# Automation Mode asked for a password, and would hold the lock and leave the status pending. A UI test
+# takes up to a minute, so the Slow plan's changed tests run 5 times rather than 20.
 case "${1:-}" in
-    --slow) plan=Slow ;;
-    "") plan=Fast ;;
+    --slow) plan=Slow context=gate/slow repetitions=5 limit=2400 ;;
+    "") plan=Fast context=gate/fast repetitions=20 limit=1200 ;;
     *) echo "usage: tools/test.sh [--slow]"; exit 2 ;;
 esac
 
@@ -50,13 +63,11 @@ unchanged() {
     [[ -z $(git -C "$repo" status --porcelain) && $(git -C "$repo" rev-parse HEAD) == "$commit" ]]
 }
 post_status() {
-    (cd "$repo" && gh api "repos/{owner}/{repo}/statuses/$commit" -f context=gate/fast \
+    (cd "$repo" && gh api "repos/{owner}/{repo}/statuses/$commit" -f context="$context" \
         -f state="$1" -f description="$2" --silent)
 }
 commit=$(git -C "$repo" rev-parse HEAD)
-if [[ $plan != Fast ]]; then
-    no_status="the $plan plan records none"
-elif [[ -n $(git -C "$repo" status --porcelain) ]]; then
+if [[ -n $(git -C "$repo" status --porcelain) ]]; then
     no_status="there are uncommitted changes"
 elif ! (cd "$repo" && gh api "repos/{owner}/{repo}/commits/$commit" --silent 2> /dev/null); then
     no_status="${commit:0:7} isn't on GitHub: push it, then run this again"
@@ -68,35 +79,54 @@ fi
 # xcodebuild hands the tests each TEST_RUNNER_ variable without its prefix.
 export TEST_RUNNER_SPEKTRA_GOLDEN=${SPEKTRA_GOLDEN:-$(dirname "$git_directory")/golden}
 
-echo "The $plan plan's tests"
+# Runs xcodebuild's `action` on the plan, into the result bundle `name`, stopping it after the time limit.
 xcodebuild_passed=true
-xcodebuild test -project "$repo/SpektraMac.xcodeproj" -scheme SpektraMac -testPlan "$plan" -destination 'platform=macOS' \
-    -configuration Release ENABLE_TESTABILITY=YES -resultBundlePath "$logs/$plan.xcresult" > "$logs/$plan.log" 2>&1 9>&- \
-    || xcodebuild_passed=false
-# The result bundle, not the text log, which can cut a Swift Testing line short at the end of a run.
-summary=$(xcrun xcresulttool get test-results summary --path "$logs/$plan.xcresult" 2> /dev/null || echo '{}')
-tests=$(xcrun xcresulttool get test-results tests --path "$logs/$plan.xcresult" 2> /dev/null || echo '{}')
-failures=$(jq -r '.testFailures[]? | "✘ \(.testIdentifierString): \(.failureText)"' <<< "$summary")
-# A test whose arguments were cancelled only in part shows as passed: its arguments say which didn't run.
-not_run=$(jq -r '.. | objects | select(.nodeType? == "Test Case") | . as $test
-    | if .result == "Passed" then
-        .children[]? | select(.nodeType == "Arguments" and .result != "Passed") | "➜ \($test.nodeIdentifier) \(.name): \(.result)"
-    elif .result != "Failed" then "➜ \(.nodeIdentifier): \(.result)"
-    else empty end' <<< "$tests")
-if [[ -n $failures ]]; then
-    echo "Tests failed:"
-    echo "$failures"
-    status=1
-elif ! $xcodebuild_passed; then
-    echo "xcodebuild failed:"
-    grep ': error: ' "$logs/$plan.log" | sort -u || tail -20 "$logs/$plan.log"
-    status=1
-fi
-if [[ -n $not_run ]]; then
-    echo "Tests that didn't run:"
-    echo "$not_run"
-    status=1
-fi
+run() {
+    local action=$1 name=$2 code=0
+    shift 2
+    timeout -s INT -k 60 "$limit" xcodebuild "$action" -project "$repo/SpektraMac.xcodeproj" -scheme SpektraMac -testPlan "$plan" \
+        -destination 'platform=macOS' -configuration Release ENABLE_TESTABILITY=YES SPEKTRA_BUNDLE_ID_SUFFIX=.Tests \
+        -resultBundlePath "$logs/$name.xcresult" "$@" > "$logs/$name.log" 2>&1 9>&- || code=$?
+    if (( code == 124 )); then
+        echo "xcodebuild didn't finish within $((limit / 60)) minutes: stopped it"
+        status=1
+    fi
+    (( code == 0 )) || xcodebuild_passed=false
+}
+
+# Reads the result bundle `name`: prints what failed and what didn't run, and fails the run on either.
+# Sets `tests` to the bundle's tests.
+check() {
+    local name=$1 summary failures not_run
+    # The result bundle, not the text log, which can cut a Swift Testing line short at the end of a run.
+    summary=$(xcrun xcresulttool get test-results summary --path "$logs/$name.xcresult" 2> /dev/null || echo '{}')
+    tests=$(xcrun xcresulttool get test-results tests --path "$logs/$name.xcresult" 2> /dev/null || echo '{}')
+    failures=$(jq -r '.testFailures[]? | "✘ \(.testIdentifierString): \(.failureText)"' <<< "$summary")
+    # A test whose arguments were cancelled only in part shows as passed: its arguments say which didn't run.
+    not_run=$(jq -r '.. | objects | select(.nodeType? == "Test Case") | . as $test
+        | if .result == "Passed" then
+            .children[]? | select(.nodeType == "Arguments" and .result != "Passed") | "➜ \($test.nodeIdentifier) \(.name): \(.result)"
+        elif .result != "Failed" then "➜ \(.nodeIdentifier): \(.result)"
+        else empty end' <<< "$tests")
+    if [[ -n $failures ]]; then
+        echo "Tests failed:"
+        echo "$failures"
+        status=1
+    elif ! $xcodebuild_passed; then
+        echo "xcodebuild failed:"
+        grep ': error: ' "$logs/$name.log" | sort -u || tail -20 "$logs/$name.log"
+        status=1
+    fi
+    if [[ -n $not_run ]]; then
+        echo "Tests that didn't run:"
+        echo "$not_run"
+        status=1
+    fi
+}
+
+echo "The $plan plan's tests"
+run test "$plan"
+check "$plan"
 targets=$(jq -r '.testTargets[] | select(.enabled != false) | .target.name' "$repo/$plan.xctestplan")
 ran=""
 for target in $targets; do
@@ -108,6 +138,55 @@ for target in $targets; do
     fi
     ran+="${ran:+, }$count in $target"
 done
+
+# The functions the branch's changed lines are in, in the test folders: the nearest `func` above each
+# line, or above where lines were removed.
+if (( status == 0 )) && base=$(git -C "$repo" merge-base origin/main HEAD 2> /dev/null); then
+    functions=$(git -C "$repo" diff -U0 "$base" -- Engine/Tests AppTests UITests | awk -v root="$repo" '
+        /^\+\+\+ / { file = substr($0, 7); next }
+        /^@@ / {
+            split(substr($3, 2), range, ",")
+            last = range[1] + (range[2] == "" ? 1 : range[2]) - 1
+            for (line = range[1]; line <= last || line == range[1]; line++) changed[file, line] = 1
+            files[file] = 1
+        }
+        END {
+            for (file in files) {
+                number = 0
+                name = ""
+                while ((getline text < (root "/" file)) > 0) {
+                    number++
+                    if (match(text, /(^|[ \t])func [A-Za-z_][A-Za-z0-9_]*/)) {
+                        name = substr(text, RSTART, RLENGTH)
+                        sub(/.*func /, "", name)
+                    }
+                    if ((file, number) in changed && name != "") print name
+                }
+                close(root "/" file)
+            }
+        }' | sort -u)
+    # Those that are tests of the plan, as xcodebuild names them: target/suite/test().
+    changed_tests=$(jq -r --arg functions "$functions" '($functions | split("\n")) as $functions
+        | .testNodes[]?.children[]? | .name as $target | .. | objects | select(.nodeType? == "Test Case")
+        | select((.name | sub("\\(.*"; "")) as $name | any($functions[]; . == $name)) | "\($target)/\(.nodeIdentifier)"' <<< "$tests" | sort -u)
+    if [[ -n $changed_tests ]]; then
+        echo "The tests the branch adds or changes, up to $repetitions times each until one fails:"
+        echo "$changed_tests"
+        only=()
+        while read -r test; do
+            only+=("-only-testing:$test")
+        done <<< "$changed_tests"
+        run test-without-building Repeated "${only[@]}" -run-tests-until-failure -test-iterations "$repetitions"
+        check Repeated
+        # A filter that matches nothing runs nothing, and xcodebuild calls that a success.
+        repeated=$(jq '[.. | objects | select(.nodeType? == "Test Case")] | length' <<< "$tests")
+        if (( repeated == 0 )); then
+            echo "None of them ran again"
+            status=1
+        fi
+        ran+=", $repeated changed up to ${repetitions}×"
+    fi
+fi
 
 products=$(xcodebuild -project "$repo/SpektraMac.xcodeproj" -scheme SpektraMac -configuration Release -showBuildSettings 2> /dev/null 9>&- \
     | awk -F ' = ' '$1 ~ /^ *BUILT_PRODUCTS_DIR$/ && !found { print $2; found = 1 }' || true)
@@ -126,21 +205,21 @@ if (( status == 0 )); then
 fi
 # Posting leaves the run's result as it is, even when it fails.
 if [[ -n $no_status ]]; then
-    echo "No gate/fast status on GitHub: $no_status"
+    echo "No $context status on GitHub: $no_status"
 elif ! unchanged; then
     post_status error "The repository changed during the run: run tools/test.sh again" || true
-    echo "No gate/fast status on GitHub: the repository changed during the run"
+    echo "No $context status on GitHub: the repository changed during the run"
 elif (( status == 0 )); then
     if post_status success "Every test ran and passed: $ran"; then
-        echo "gate/fast: success on ${commit:0:7}"
+        echo "$context: success on ${commit:0:7}"
     else
-        echo "Posting gate/fast to GitHub failed"
+        echo "Posting $context to GitHub failed"
     fi
 else
     if post_status failure "Tests failed or didn't run: see tools/test.sh's output"; then
-        echo "gate/fast: failure on ${commit:0:7}"
+        echo "$context: failure on ${commit:0:7}"
     else
-        echo "Posting gate/fast to GitHub failed"
+        echo "Posting $context to GitHub failed"
     fi
 fi
 exit $status
