@@ -17,7 +17,7 @@ echo "$(date '+%F %T') Night run"
 
 # launchd runs a job it missed while the Mac slept as soon as it wakes, which would take the screen
 # from whoever woke it. Run from a terminal, it doesn't wait.
-idle=$(ioreg -c IOHIDSystem | awk '/HIDIdleTime/ { print int($NF / 1000000000); exit }')
+idle=$(ioreg -c IOHIDSystem | awk '/HIDIdleTime/ && !found { print int($NF / 1000000000); found = 1 }')
 if [[ ! -t 0 ]] && (( idle < 600 )); then
     echo "The Mac was used $idle seconds ago: not taking over the screen"
     exit 0
