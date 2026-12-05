@@ -236,6 +236,13 @@ final class PhotoModel {
     /// once it's here.
     private let makingEngine: Task<Engine, any Error>
     private let logger = Logger(subsystem: "nainajnahO.SpektraMac", category: "model")
+    /// Marks how long the app's actions take, as intervals: Instruments shows them under Points of
+    /// Interest, and the UI tests time them (#407). Open, from a photo being read to its final
+    /// render on screen; Preview, a change to the controls to its preview; Save, the Save panel's
+    /// Save to the file written.
+    private let signposter = OSSignposter(subsystem: "nainajnahO.SpektraMac", category: .pointsOfInterest)
+    /// The photo opening and its Open interval, until its final render is on screen.
+    @ObservationIgnored private var opening: (url: URL, interval: OSSignpostIntervalState)?
     private var renderTask: Task<Void, Never>?
     /// Finished renders at the canvas's size for the open photo, by the controls they show: going
     /// back to controls shown before (hovering back to a stock, a slider back at a value) shows
@@ -310,8 +317,10 @@ final class PhotoModel {
     // MARK: Opening
 
     /// The app's folder, Pictures › SpektraMac: where the Open and Save panels start. Nothing is
-    /// copied into it, and photos open from wherever they are.
-    static let homeFolder = URL.picturesDirectory.appending(path: "SpektraMac", directoryHint: .isDirectory)
+    /// copied into it, and photos open from wherever they are. Launched by the UI tests, the app's
+    /// temporary folder instead, so that a test's Save can't land in your Pictures.
+    static let homeFolder = AppDelegate.isUITesting ? URL.temporaryDirectory
+        : URL.picturesDirectory.appending(path: "SpektraMac", directoryHint: .isDirectory)
 
     /// Makes ``homeFolder`` if it isn't there: the app calls it as it launches.
     func makeHomeFolder() {
@@ -763,6 +772,9 @@ final class PhotoModel {
         let generation = opensStarted
         isLoading = true
         errorMessage = nil
+        endOpening()
+        opening = (url, signposter.beginInterval("Open", id: signposter.makeSignpostID(),
+                                                 "\(url.lastPathComponent, privacy: .public)"))
         Task {
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             defer {
@@ -843,6 +855,7 @@ final class PhotoModel {
                 if !photos.contains(url) {
                     selectedPhoto = photo?.url
                 }
+                endOpening()
                 fail("Couldn't open “\(url.lastPathComponent)”", error, alert: true)
             }
         }
@@ -1475,6 +1488,8 @@ final class PhotoModel {
                 var isFinished = start == .kept
                 if start == .preview {
                     repeat {
+                        let previewing = signposter.beginInterval("Preview", id: signposter.makeSignpostID())
+                        defer { signposter.endInterval("Preview", previewing) }
                         edit = self.edit
                         isFinished = showKept(edit, photo: photo)
                         if !isFinished {
@@ -1509,13 +1524,23 @@ final class PhotoModel {
                     try await show(edit, mode: .full, engine: engine, photo: photo)
                     renderState = .idle
                 }
+                endOpening(of: photo.url)
                 renderStrips(engine: engine)
             } catch {
                 guard !Task.isCancelled else { return }
+                endOpening(of: photo.url)
                 fail("Could not render", error)
                 renderState = .idle
             }
         }
+    }
+
+    /// Ends the Open interval: of the photo at `url` only, if given, as the photo left may finish
+    /// a render while the next one is read.
+    private func endOpening(of url: URL? = nil) {
+        guard let opening, url == nil || url == opening.url else { return }
+        signposter.endInterval("Open", opening.interval)
+        self.opening = nil
     }
 
     /// Stops the render under way, and what waits on one: a slider's release, a new canvas size's
@@ -1766,7 +1791,8 @@ final class PhotoModel {
             let (edit, metadata, record) = (edit, metadata, editRecord)
             savePhase = "Rendering \(url.lastPathComponent) at full resolution…"
             saveTask = Task {
-                defer { savePhase = nil; saveTask = nil }
+                let saving = signposter.beginInterval("Save", id: signposter.makeSignpostID())
+                defer { signposter.endInterval("Save", saving); savePhase = nil; saveTask = nil }
                 do {
                     let (image, rendering) = try await EngineTime.measure(on: engine) {
                         try $0.export(controls: edit.controls, exposureEV: edit.exposureEV, as: type)
