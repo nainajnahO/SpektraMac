@@ -7,7 +7,6 @@
 # any characters, / included.
 Engine/Tests/
 Engine/Package.swift
-AppTests/
 UITests/
 golden/
 tools/
