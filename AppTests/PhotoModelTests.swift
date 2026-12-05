@@ -34,7 +34,7 @@ final class PhotoModelTests {
 
     /// While a slider is held, a change renders only the preview; once it's let go, the screen-size
     /// render and the strips follow.
-    @Test func heldSliderRendersOnlyPreviewsUntilLetGo() async throws {
+    @Test(.tags(.logic)) func heldSliderRendersOnlyPreviewsUntilLetGo() async throws {
         let model = try await openedModel()
         let start = model.log.count
         model.isAdjusting = true
@@ -59,7 +59,7 @@ final class PhotoModelTests {
     /// Zoomed in, a slider held and dragged back over a value already shown shows its kept render
     /// and stops there; once it's let go, the whole photo renders, but not the screen size again
     /// (#289).
-    @Test func heldSliderBackOverAKeptRenderZoomedIn() async throws {
+    @Test(.tags(.logic)) func heldSliderBackOverAKeptRenderZoomedIn() async throws {
         let model = try await openedModel()
         model.wantsFullResolution = true
         try await until { model.log.contains { $0.message.hasPrefix("Rendered full resolution") } }
@@ -85,7 +85,7 @@ final class PhotoModelTests {
 
     /// Zoomed out, the same: the kept render stops there while the slider is held, and once it's
     /// let go, the strips follow without the screen size again (#289).
-    @Test func heldSliderBackOverAKeptRenderZoomedOut() async throws {
+    @Test(.tags(.logic)) func heldSliderBackOverAKeptRenderZoomedOut() async throws {
         let model = try await openedModel()
         let kept = model.controls
         // Other controls, with their own strips: those of the kept render are no longer shown.
@@ -112,7 +112,7 @@ final class PhotoModelTests {
 
     /// Reset returns an adjustment to the film's saved defaults, and ``PhotoModel/isAtDefaults(_:)``
     /// follows (#284).
-    @Test func resetReturnsToTheFilmsSavedDefaults() async throws {
+    @Test(.tags(.logic)) func resetReturnsToTheFilmsSavedDefaults() async throws {
         let model = try await makeModel()
         model.controls.grainSize = 0.5
         model.makeDefaultForFilm()
@@ -128,7 +128,7 @@ final class PhotoModelTests {
     // MARK: Presets
 
     /// A preset's numbers out of range open brought within them, and the Log says which (#284).
-    @Test func presetOutOfRangeOpensClamped() async throws {
+    @Test(.tags(.logic)) func presetOutOfRangeOpensClamped() async throws {
         let model = try await makeModel()
         var preset = Controls()
         preset.printContrast = 9
@@ -147,7 +147,7 @@ final class PhotoModelTests {
 
     /// A preset naming a film the app doesn't have is refused, with an alert, and changes nothing
     /// (#284).
-    @Test func presetWithAnUnknownFilmIsRefused() async throws {
+    @Test(.tags(.logic)) func presetWithAnUnknownFilmIsRefused() async throws {
         let model = try await makeModel()
         var preset = Controls()
         preset.film = "kodak_unknown_100"
@@ -163,7 +163,7 @@ final class PhotoModelTests {
     /// The exposure is the photo's: a film's saved defaults, a preset and Restore Factory Defaults
     /// (#377) leave it as it is, and every photo opens at its exposure as shot, with nothing to
     /// undo, so Undo can't bring the last photo's exposure back (#360).
-    @Test func exposureIsThePhotos() async throws {
+    @Test(.tags(.logic)) func exposureIsThePhotos() async throws {
         let model = try await openedModel()
         let undoManager = UndoManager()
         undoManager.groupsByEvent = false
@@ -194,7 +194,7 @@ final class PhotoModelTests {
     /// Settings saved while the exposure was a control have an `exposureEV` key (#377). The last
     /// settings, a film's saved defaults and a preset written then still open, to the same look,
     /// and leave the exposure the photo's.
-    @Test func settingsSavedWithAnExposureStillOpen() async throws {
+    @Test(.tags(.logic)) func settingsSavedWithAnExposureStillOpen() async throws {
         /// `controls` as a preset was written then: with the exposure, here off 0 to show it's ignored.
         func saved(_ controls: Controls) throws -> Data {
             var preset = try #require(JSONSerialization.jsonObject(with: controls.preset()) as? [String: Any])
@@ -227,7 +227,7 @@ final class PhotoModelTests {
 
     /// A slider's drag undoes in one step, named after its settings group; Open Preset and Restore
     /// Factory Defaults undo under their own names.
-    @Test func undoStepsAndTheirNames() async throws {
+    @Test(.tags(.logic)) func undoStepsAndTheirNames() async throws {
         let model = try await makeModel()
         let undoManager = UndoManager()
         // Each step below is an event of its own, its changes in an undo group of their own, as a
@@ -266,7 +266,7 @@ final class PhotoModelTests {
     /// What a saved photo records of its edit: the film printed on the paper, or scanned, the
     /// exposure and the adjustments switched on. The exposure is also recorded as it is, beside
     /// the controls.
-    @Test func editRecordSummary() async throws {
+    @Test(.tags(.logic)) func editRecordSummary() async throws {
         let model = try await makeModel()
         model.exposureEV = 0.5
         #expect(model.editRecord.exposureEV == 0.5)
@@ -289,7 +289,7 @@ final class PhotoModelTests {
 
     /// Export LUT renders the LUT before its panel opens, and a file named otherwise than suggested
     /// is titled with its own name (#291).
-    @Test func exportedLUTIsTitledWithItsFilesName() async throws {
+    @Test(.tags(.logic)) func exportedLUTIsTitledWithItsFilesName() async throws {
         let model = try await makeModel()
         model.exportLUT()
         try await until { model.isExportingLUT }
@@ -305,7 +305,7 @@ final class PhotoModelTests {
     /// The export panels say what their file was made with, not what the controls are by then: the
     /// Export LUT panel the exposure the LUT carries, the Save Preset panel the film's name. So the
     /// window's body, which shows them, reads no control (#386).
-    @Test func exportPanelsSayWhatTheirFileWasMadeWith() async throws {
+    @Test(.tags(.logic)) func exportPanelsSayWhatTheirFileWasMadeWith() async throws {
         let model = try await makeModel()
         model.exportLUT()
         try await until { model.isExportingLUT }
@@ -323,7 +323,7 @@ final class PhotoModelTests {
 
     /// A photo opened while another is still opening is the one that shows (#192), and neither goes
     /// to the recent documents.
-    @Test func photoOpenedSecondShows() async throws {
+    @Test(.tags(.logic)) func photoOpenedSecondShows() async throws {
         let model = try await makeModel()
         let recent = NSDocumentController.shared.recentDocumentURLs
         let first = try photo(named: "First.jpg", width: 3000, height: 2000)
@@ -344,7 +344,7 @@ final class PhotoModelTests {
     /// one's preview waits while the engine opens the second. Stopped once the second shows (#320),
     /// it still runs on the engine, as asked, and the second one's preview waits behind it: the Log
     /// gives that wait apart from the preview's own time (#298).
-    @Test func previewAskedForDuringAnOpenSaysItWaited() async throws {
+    @Test(.tags(.logic)) func previewAskedForDuringAnOpenSaysItWaited() async throws {
         let model = try await makeModel()
         let first = try photo(named: "First.jpg", width: 6000, height: 4000)
         let second = try photo(named: "Second.jpg", width: 6000, height: 4000)
@@ -363,7 +363,7 @@ final class PhotoModelTests {
     /// Two photos opened quickly, as above: the first one's render, waiting behind the second
     /// one's open, stops once the second shows, and the second renders as itself, its whole photo
     /// at its own size and its strips those it gets opened alone (#320).
-    @Test func secondOfTwoQuickOpensRendersAsItself() async throws {
+    @Test(.tags(.logic)) func secondOfTwoQuickOpensRendersAsItself() async throws {
         let model = try await makeModel()
         model.canvasLongSide = 400
         model.wantsFullResolution = true
@@ -393,7 +393,7 @@ final class PhotoModelTests {
     /// Of the photos opened together, each is gone back to as it was left: its look, its exposure
     /// and its framing, with nothing to undo. One opened for the first time has the look of the
     /// photo left, as shot and whole (#355).
-    @Test func photoGoneBackToIsAsItWasLeft() async throws {
+    @Test(.tags(.logic)) func photoGoneBackToIsAsItWasLeft() async throws {
         let model = try await makeModel()
         let undoManager = UndoManager()
         undoManager.groupsByEvent = false
@@ -442,7 +442,7 @@ final class PhotoModelTests {
     /// too: the folder opens again on the photo left, as it was left, and the photo edited opens
     /// as it was left, alone, as from Finder, and from the folder back under another path, as a
     /// share can come back. Another photo put in its place under its name opens as it's shot.
-    @Test func editIsKeptByWhatTheFileHolds() async throws {
+    @Test(.tags(.logic)) func editIsKeptByWhatTheFileHolds() async throws {
         let editsFile = folder.appending(path: "Edits.json")
         let roll = folder.appending(path: "Roll")
         try FileManager.default.createDirectory(at: roll, withIntermediateDirectories: true)
@@ -496,7 +496,7 @@ final class PhotoModelTests {
 
     /// A folder opens as the images directly in it, by name as Finder sorts them where they don't
     /// say when they were taken: not its other files, nor what its folders hold (#355).
-    @Test func folderOpensAsItsPhotosByName() async throws {
+    @Test(.tags(.logic)) func folderOpensAsItsPhotosByName() async throws {
         let model = try await makeModel()
         let roll = folder.appending(path: "Roll")
         try FileManager.default.createDirectory(at: roll.appending(path: "More"), withIntermediateDirectories: true)
@@ -516,7 +516,7 @@ final class PhotoModelTests {
     /// the second, and those that don't say last, by name: a camera whose clock was never set says
     /// none. Another order chosen puts the photos open in it, with the open one still open, and
     /// those opened after, after a relaunch too (#355).
-    @Test func photosComeByWhenTheyWereTaken() async throws {
+    @Test(.tags(.logic)) func photosComeByWhenTheyWereTaken() async throws {
         let model = try await makeModel()
         let roll = folder.appending(path: "Roll")
         try FileManager.default.createDirectory(at: roll, withIntermediateDirectories: true)
@@ -558,7 +558,7 @@ final class PhotoModelTests {
     /// A folder opens again on the photo of it open last, unless that one's gone. Photos opened by
     /// name start on the first, and so does a folder moved, as a share back under another path:
     /// the photo left is known by the folder's path (#355, #388).
-    @Test func folderOpensOnThePhotoOpenLast() async throws {
+    @Test(.tags(.logic)) func folderOpensOnThePhotoOpenLast() async throws {
         let model = try await makeModel()
         let roll = folder.appending(path: "Roll")
         try FileManager.default.createDirectory(at: roll, withIntermediateDirectories: true)
@@ -598,7 +598,7 @@ final class PhotoModelTests {
 
     /// Photos opened take the place of those open, unless there are none to open: a folder with no
     /// photo in it says so in an alert, and those open stay (#355).
-    @Test func openReplacesThePhotosUnlessItFindsNone() async throws {
+    @Test(.tags(.logic)) func openReplacesThePhotosUnlessItFindsNone() async throws {
         let model = try await makeModel()
         let first = try photo(named: "1.jpg", width: 300, height: 200)
         let second = try photo(named: "2.jpg", width: 300, height: 200)
@@ -624,7 +624,7 @@ final class PhotoModelTests {
 
     /// Finder hands the photos chosen together over in two calls, a moment apart: they open
     /// together. Photos handed over later take their place (#355).
-    @Test func photosHandedOverTogetherOpenTogether() async throws {
+    @Test(.tags(.logic)) func photosHandedOverTogetherOpenTogether() async throws {
         let model = try await makeModel()
         let first = try photo(named: "1.jpg", width: 300, height: 200)
         let second = try photo(named: "2.jpg", width: 300, height: 200)
@@ -642,7 +642,7 @@ final class PhotoModelTests {
 
     /// Photos stepped through faster than they open, the last one asked for shows, as itself: a
     /// photo turned and passed on the way stays turned, and the one arrived at isn't (#355).
-    @Test func photosSteppedThroughQuicklyKeepTheirOwnFraming() async throws {
+    @Test(.tags(.logic)) func photosSteppedThroughQuicklyKeepTheirOwnFraming() async throws {
         let model = try await makeModel()
         // In colours of its own: photos of the same bytes share an edit.
         let first = try photo(named: "1.jpg", width: 3000, height: 2000,
@@ -676,7 +676,7 @@ final class PhotoModelTests {
     /// A photo that can't be opened, stepped onto, keeps the strip's mark, so the arrow keys go on
     /// past it, and back to the open photo without opening it again. One opened alone leaves the
     /// photos open as they were (#389).
-    @Test func photoThatWontOpenIsSteppedPast() async throws {
+    @Test(.tags(.logic)) func photoThatWontOpenIsSteppedPast() async throws {
         let model = try await makeModel()
         let first = try photo(named: "1.jpg", width: 300, height: 200)
         let broken = folder.appending(path: "2.jpg")
@@ -716,7 +716,7 @@ final class PhotoModelTests {
     /// A menu open as the photo asked for opens: what its pointer showed on the photo left isn't
     /// kept, and Undo, once a choice is made, sets the new photo back to how it opened, not to the
     /// edit of the photo left (#389).
-    @Test func menuOpenAsAPhotoOpensKeepsEachPhotosEdit() async throws {
+    @Test(.tags(.logic)) func menuOpenAsAPhotoOpensKeepsEachPhotosEdit() async throws {
         let (model, undoManager) = try await modelWithTwoEditedPhotos()
         let grainSize = model.controls.grainSize
 
@@ -743,7 +743,7 @@ final class PhotoModelTests {
     /// A slider held as the photo asked for opens: what it changed before is the photo left's, and
     /// what it changes after the new one's, which Undo sets back to how it opened, not to the edit
     /// of the photo left (#389).
-    @Test func sliderHeldAsAPhotoOpensKeepsEachPhotosEdit() async throws {
+    @Test(.tags(.logic)) func sliderHeldAsAPhotoOpensKeepsEachPhotosEdit() async throws {
         let (model, undoManager) = try await modelWithTwoEditedPhotos()
         let grainSize = model.controls.grainSize
 
@@ -765,7 +765,7 @@ final class PhotoModelTests {
 
     /// In crop mode there's no going to another photo, which would end it with the crop dropped
     /// (#355).
-    @Test func cropModeKeepsThePhoto() async throws {
+    @Test(.tags(.logic)) func cropModeKeepsThePhoto() async throws {
         let model = try await makeModel()
         let first = try photo(named: "1.jpg", width: 300, height: 200)
         let second = try photo(named: "2.jpg", width: 300, height: 200)
@@ -782,7 +782,7 @@ final class PhotoModelTests {
 
     /// The strip's thumbnail of a photo is made once and kept; where none can be made, the Log
     /// says so (#355).
-    @Test func thumbnailIsMadeOnceAndKept() async throws {
+    @Test(.tags(.logic)) func thumbnailIsMadeOnceAndKept() async throws {
         let model = try await makeModel()
         let url = try photo(named: "1.jpg", width: 1200, height: 800)
         #expect(model.keptThumbnail(of: url) == nil)
@@ -801,7 +801,7 @@ final class PhotoModelTests {
     /// Look's of a JPEG, only at the size asked for or larger and in the photo's shape as it's
     /// shown: not a camera's preview of 160 × 120 pixels with black bands above and below, as of a
     /// Canon EOS 250D's JPEG (#355). Of photos written here: macOS writes no RAW file.
-    @Test func thumbnailWillDoAtItsPhotosSizeAndShape() throws {
+    @Test(.tags(.logic)) func thumbnailWillDoAtItsPhotosSizeAndShape() throws {
         let landscape = try #require(CGImageSourceCreateWithURL(
             try photo(named: "1.jpg", width: 3000, height: 2000) as CFURL, nil))
         let onItsSide = try #require(CGImageSourceCreateWithURL(
@@ -822,7 +822,7 @@ final class PhotoModelTests {
     /// Choosing Double-X prints it on the black-and-white print film, each at its standard
     /// development with its times to choose from, and its strips leave out the saturation, which
     /// is between a colour film's layers (#350).
-    @Test func doubleXPrintsOnItsPrintFilmWithDevelopmentTimes() async throws {
+    @Test(.tags(.logic)) func doubleXPrintsOnItsPrintFilmWithDevelopmentTimes() async throws {
         let model = try await openedModel()
         #expect(!model.isBlackAndWhiteFilm && model.strips[.couplerSaturation] != nil)
         #expect(model.developmentTimes(of: model.controls.film, asking: nil) == nil)
@@ -848,7 +848,7 @@ final class PhotoModelTests {
     // MARK: Turning and straightening
 
     /// Outside crop mode, Rotate turns the photo at once, one step to undo (#354).
-    @Test func rotateTurnsAtOnceAndUndoes() async throws {
+    @Test(.tags(.logic)) func rotateTurnsAtOnceAndUndoes() async throws {
         let model = try await openedModel()
         let undoManager = UndoManager()
         undoManager.groupsByEvent = false
@@ -869,7 +869,7 @@ final class PhotoModelTests {
 
     /// Straightened, the crop kept is in whole pixels inside the photo, so crop mode again starts
     /// with the frame as it was kept, free to move, and nothing to keep (#354).
-    @Test func straightenedCropIsKeptInsideThePhoto() async throws {
+    @Test(.tags(.logic)) func straightenedCropIsKeptInsideThePhoto() async throws {
         let model = try await openedModel()
         model.beginCropping()
         model.straighten(to: 7.34)
@@ -892,7 +892,7 @@ final class PhotoModelTests {
 
     /// Crop mode starts at As Shot. A ratio typed for Custom marks the largest part of that shape,
     /// turns with the photo, and is where crop mode starts once it's kept (#354).
-    @Test func typedRatioTurnsAndIsKept() async throws {
+    @Test(.tags(.logic)) func typedRatioTurnsAndIsKept() async throws {
         let model = try await openedModel()
         model.beginCropping()
         #expect(model.cropShape == .asShot)
@@ -917,7 +917,7 @@ final class PhotoModelTests {
     /// shape the frame had, and the frame is as it was before the photo was straightened once the
     /// photo's back at that angle, however it gets there. A frame put somewhere stays as it is
     /// (#354).
-    @Test func shapeFillsAnUnmovedFrameWhichComesBackUnstraightened() async throws {
+    @Test(.tags(.logic)) func shapeFillsAnUnmovedFrameWhichComesBackUnstraightened() async throws {
         let model = try await openedModel()
         func isMarked(_ x: CGFloat, _ y: CGFloat, _ width: CGFloat, _ height: CGFloat) -> Bool {
             let marked = model.cropSelection
@@ -973,7 +973,7 @@ final class PhotoModelTests {
 
     /// Work queued behind other work on the engine is timed from when the engine starts on it, and
     /// its wait apart (#298).
-    @Test func engineTimeKeepsTheWaitApart() async throws {
+    @Test(.tags(.logic)) func engineTimeKeepsTheWaitApart() async throws {
         let engine = try Engine()
         // Holds the engine for half a second, as opening a large photo does.
         let busy = Task { try await EngineTime.measure(on: engine) { _ in Thread.sleep(forTimeInterval: 0.5) } }
