@@ -226,14 +226,15 @@ files that decide whether the tests pass, the tests themselves, their baselines,
 `tools/` and the project's shared settings, are listed in [`tools/guarded-paths`](tools/guarded-paths). A pull request
 that changes one of them is the maintainer's to merge.
 
-For agents, `tools/merge-guard.py` holds such a merge. It runs as a Claude Code hook in the maintainer's own settings,
-outside the repository, so a pull request can't change it, and Claude can't turn it off. Before each Bash command, it
-reads the command, and if that command merges one of SpektraMac's pull requests that changes a guarded file, it asks
-the maintainer in Claude Code's permission prompt, naming the files. It reads the list, and runs itself, from
-`origin/main`, so a pull request's change to either doesn't apply to that pull request. It also refuses auto-merge,
-which stays armed after later pushes, `--admin`, and merging through `gh api`, and it asks before a change to the
-repository's settings or rules on GitHub. Merge with a plain `gh pr merge <number>`: the hook reads only the command,
-not a script it runs.
+For agents, `tools/merge-guard.py` refuses such a merge. It runs as a Claude Code hook in the maintainer's own
+settings, outside the repository, so a pull request can't change it, and Claude can't turn it off. Before each Bash
+command, it reads the command, and if that command merges one of SpektraMac's pull requests that changes a guarded file,
+it refuses, naming the files, and the agent tells the maintainer, who merges it on GitHub or in their own terminal,
+where the hook doesn't run. It refuses rather than asking in a permission prompt, which is easily clicked through
+without reading. It reads the list, and runs itself, from `origin/main`, so a pull request's change to either doesn't
+apply to that pull request. It also refuses auto-merge, which stays armed after later pushes, `--admin`, merging through
+`gh api`, and changes to the repository's settings or rules on GitHub. Merge with a plain `gh pr merge <number>`: the
+hook reads only the command, not a script it runs.
 
 To set it up, add this to `~/.claude/settings.json`, with your checkout's path in place of `/path/to/SpektraMac`:
 
@@ -257,7 +258,7 @@ To set it up, add this to `~/.claude/settings.json`, with your checkout's path i
 ```
 
 If `origin/main` has no `tools/merge-guard.py`, the hook does nothing, so check that it's live. In the checkout,
-this should print a question about #387, which changed `AppTests/`:
+this should print a refusal of #387, which changed `AppTests/`:
 
 ```sh
 echo '{"tool_name": "Bash", "tool_input": {"command": "gh pr merge 387"}}' | /usr/bin/python3 -I -c "$(git show origin/main:tools/merge-guard.py)" .

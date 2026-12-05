@@ -1,4 +1,4 @@
-"""Holds the merge of a SpektraMac pull request that changes its tests, for the maintainer to approve (#399).
+"""Refuses an agent's merge of a SpektraMac pull request that changes its tests: the maintainer merges it (#399).
 
 A Claude Code PreToolUse hook in the maintainer's own settings runs origin/main's copy of this script before each
 Bash command and each change to a pull request's auto-merge, with the hook's JSON on standard input and the main
@@ -8,19 +8,20 @@ checkout's path as its argument (CONTRIBUTING.md, Merging):
 
 What it does:
 - `gh pr merge <number>` of a pull request that changes a file in tools/guarded-paths (main's copy, so a pull
-  request's change to the list doesn't apply to itself): asks the maintainer in Claude Code's permission prompt,
-  naming the files. Any other pull request: no answer, so the merge goes ahead like any other command, and main's
-  rules on GitHub still require the gate's status.
+  request's change to the list doesn't apply to itself): refused, naming the files, for the maintainer to merge on
+  GitHub or in their own terminal, where the hook doesn't run. Not a permission prompt: one is clicked through
+  without reading, as seen on #414. Any other pull request: no answer, so the merge goes ahead like any other command,
+  and main's rules on GitHub still require the gate's status.
 - `gh pr merge --auto`, and turning auto-merge on: refused. Auto-merge stays armed after later pushes, so a pull
   request armed before it changed a test would merge without this check.
 - `gh pr merge --admin`, which skips main's rules, and merging through `gh api`: refused.
 - Changing the repository's settings or rules (`gh repo edit`, `gh api` writing to the repository, its rulesets or
-  its branch protection): asks the maintainer.
+  its branch protection): refused, for the maintainer to do.
 
 It guards against an agent turning a failing check green by loosening a test, not against one hiding a merge from
 it: it reads only the command Claude runs, so a merge inside a script file isn't seen. Anything else gets no answer,
 quickly: the hook runs before every Bash command in every Claude Code session on the Mac. Where it can't check a
-merge, it asks.
+merge, it refuses.
 """
 
 import fnmatch
@@ -42,8 +43,8 @@ API_VALUE_OPTIONS = {"-X", "--method", "-H", "--header", "-f", "--raw-field", "-
                      "--jq", "-t", "--template", "--hostname", "--cache", "-p", "--preview"}
 API_FIELD_OPTIONS = {"-f", "--raw-field", "-F", "--field", "--input"}
 
-ASK_GUARDED = ("#{number} changes what decides whether SpektraMac's tests pass: {files}. Merging it is the "
-               "maintainer's call (tools/guarded-paths).")
+GUARDED = ("#{number} changes what decides whether SpektraMac's tests pass ({files}; see tools/guarded-paths). Only "
+           "the maintainer merges it: don't merge it, tell them it's ready.")
 NO_AUTO_MERGE = ("Auto-merge isn't used for SpektraMac: it stays armed after later pushes, so a pull request could "
                  "merge a test change unchecked. Once the gate has passed, merge with `gh pr merge <number>`, which "
                  "tools/merge-guard.py checks.")
@@ -51,7 +52,8 @@ NO_ADMIN = "`gh pr merge --admin` skips main's rules on GitHub. Merge with `gh p
 NO_API_MERGE = ("Merge SpektraMac's pull requests with `gh pr merge <number>`, which tools/merge-guard.py checks, "
                 "not through `gh api`.")
 NAME_IT = "Name the pull request, `gh pr merge <number>`, so tools/merge-guard.py can check its files."
-ASK_SETTINGS = "This changes SpektraMac's settings or rules on GitHub, which is the maintainer's call."
+SETTINGS = ("This changes SpektraMac's settings or rules on GitHub, which only the maintainer does: tell them what "
+            "to change and why.")
 
 
 def answer(decision, reason):
@@ -163,12 +165,13 @@ def check_merge(words, cwd, checkout):
                     if line.strip() and not line.startswith("#")]
     except (OSError, subprocess.CalledProcessError) as error:
         details = getattr(error, "stderr", None) or str(error)
-        answer("ask", f"tools/merge-guard.py couldn't check this merge's files: {details.strip()}")
+        answer("deny", f"tools/merge-guard.py couldn't check this merge's files: {details.strip()}. Try again; if "
+                       "it keeps failing, tell the maintainer.")
     guarded = sorted({path for path in files for pattern in patterns
                       if (path.startswith(pattern) if pattern.endswith("/") else fnmatch.fnmatchcase(path, pattern))})
     if guarded:
         shown = ", ".join(guarded[:8]) + (f" and {len(guarded) - 8} more" if len(guarded) > 8 else "")
-        answer("ask", ASK_GUARDED.format(number=number, files=shown))
+        answer("deny", GUARDED.format(number=number, files=shown))
 
 
 def check_api(words, cwd):
@@ -184,7 +187,7 @@ def check_api(words, cwd):
         if "mutation" in query and re.search(r"mergePullRequest|enablePullRequestAutoMerge", query):
             answer("deny", NO_API_MERGE)
         if "mutation" in query and re.search(r"Ruleset|BranchProtection|updateRepository\b", query):
-            answer("ask", ASK_SETTINGS)
+            answer("deny", SETTINGS)
         return
     if method.upper() == "GET":
         return
@@ -198,7 +201,7 @@ def check_api(words, cwd):
     if re.fullmatch(rf"repos/{ours}/pulls/\d+/merge", endpoint, re.IGNORECASE):
         answer("deny", NO_API_MERGE)
     if re.fullmatch(rf"repos/{ours}(/rulesets(/.*)?|/branches/[^/]+/protection(/.*)?)?", endpoint, re.IGNORECASE):
-        answer("ask", ASK_SETTINGS)
+        answer("deny", SETTINGS)
 
 
 def check_repository_edit(words, cwd):
@@ -206,7 +209,7 @@ def check_repository_edit(words, cwd):
                                                  "--add-topic", "--remove-topic", "--visibility",
                                                  "--template-repository"})
     if is_ours(arguments[0] if arguments else repository_of(cwd)):
-        answer("ask", ASK_SETTINGS)
+        answer("deny", SETTINGS)
 
 
 def main():
@@ -236,7 +239,8 @@ def main():
                 check_repository_edit(words[3:], cwd)
     except Exception:  # Quoting shlex can't follow, or a mistake here: only a merge or a write to GitHub needs a look.
         if re.search(r"(^|[;&|(\n])\s*gh\s+(pr\s+merge|api|repo\s+edit)\b", command):
-            answer("ask", "tools/merge-guard.py couldn't read this command to check it.")
+            answer("deny", "tools/merge-guard.py couldn't read this command to check it: run the merge, or the "
+                           "write to GitHub, as a plain command of its own.")
 
 
 if __name__ == "__main__":
