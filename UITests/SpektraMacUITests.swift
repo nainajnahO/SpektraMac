@@ -481,6 +481,517 @@ final class SpektraMacUITests: XCTestCase {
         XCTAssertFalse(undo.isEnabled, "Undo with nothing to undo")
     }
 
+    // MARK: Every control
+
+    /// Every item of the menu bar's first four menus, SpektraMac to View, with three photos open for
+    /// the strip and what goes through the photos, is pressed, and none may crash or hang the app,
+    /// show an error or change nothing (#406). The items are found by walking the menus, not from a
+    /// list, so a new one is pressed without editing the test.
+    @MainActor func testPressingEveryItemOfTheFirstMenus() throws {
+        try launch(photos: 3)
+        defer { quit() }
+        try pressEveryMenuItem(in: { Array($0.prefix(4)) })
+    }
+
+    /// The same for the menus after View, in two tests to keep each under the Slow plan's five
+    /// minutes. Crop mode's Image menu is pressed by its shortcuts (`testMenuShortcuts`).
+    @MainActor func testPressingEveryItemOfTheOtherMenus() throws {
+        try launch(photos: 3)
+        defer { quit() }
+        try pressEveryMenuItem(in: { Array($0.dropFirst(4)) })
+    }
+
+    /// Presses every item of the menus `menus` picks from the menu bar's, but the Apple menu. A
+    /// menu's items are read again at each press, which may change them: Hide Inspector becomes Show
+    /// Inspector, for one. One that changes nothing is pressed again once the next changes something,
+    /// as a switch's side already chosen changes nothing until the other is, and at the menu's end.
+    @MainActor private func pressEveryMenuItem(in menus: ([String]) -> [String]) throws {
+        try beginWalk(cropping: false)
+        var findings: [String] = [], pressed: [String] = [], unchanged: [String] = []
+        let bars = menus(app.menuBars.firstMatch.children(matching: .menuBarItem).allElementsBoundByIndex.map(\.title)
+            .filter { $0 != "Apple" })
+        func pressAgain(_ paths: [[String]]) throws {
+            for path in paths {
+                let name = path.joined(separator: " › ")
+                unchanged.append(name)
+                guard let press = try pressItem(in: path[0], findings: &findings, where: { $0 == path }) else {
+                    findings.append("\(name): changed nothing, and wasn't there to press again")
+                    continue
+                }
+                if !press.changed {
+                    findings.append("\(name): changed nothing")
+                }
+            }
+        }
+        for bar in bars {
+            var waiting: [[String]] = []
+            while let press = try pressItem(in: bar, findings: &findings, where: { !pressed.contains($0.joined(separator: " › ")) }) {
+                let name = press.path.joined(separator: " › ")
+                pressed.append(name)
+                if press.changed {
+                    try pressAgain(waiting)
+                    waiting = []
+                } else if !Self.changesNothingToSee.keys.contains(where: name.hasPrefix) {
+                    waiting.append(press.path)
+                }
+            }
+            try pressAgain(waiting)
+        }
+        try endWalk(pressed: pressed, unchanged: unchanged, findings: findings)
+    }
+
+    /// Every button, switch, segment, pop-up and disclosure triangle in the main window, with a photo
+    /// open, and each item of a menu a button opens, such as More's: as for the menus. Found by
+    /// walking the window, so a new one is pressed without editing the test, and one that shows
+    /// only once another is pressed, such as the Print tab's settings, is pressed too.
+    @MainActor func testPressingEveryButton() throws {
+        try launch()
+        defer { quit() }
+        try pressEveryButton(cropping: false)
+    }
+
+    /// The same in crop mode, for its toolbar and the frame's pickers.
+    @MainActor func testPressingEveryButtonInCropMode() throws {
+        try launch()
+        defer { quit() }
+        try pressEveryButton(cropping: true)
+    }
+
+    /// What a control does that the walk can only see as a change: View › Show Original shows the
+    /// original; Edit › Redo puts back what Undo took; Preset › Make Default makes the settings what
+    /// a Reset arrow puts back, and Restore Factory Defaults the film's own; Image › Rotate Left turns
+    /// the photo; and SpektraMac › Quit SpektraMac quits. Crop and Next Photo have tests of their
+    /// own.
+    @MainActor func testWhatTheControlsDo() throws {
+        try launch()
+        defer { quit() }
+        waitForRender()
+        let main = app.windows["main"]
+        chooseFromViewMenu("Show Original")
+        XCTAssert(main.title.hasSuffix("– Original"), "View › Show Original: “\(main.title)”")
+        chooseFromViewMenu("Show Original")
+        XCTAssertFalse(main.title.hasSuffix("– Original"), "View › Show Original again: “\(main.title)”")
+
+        showTab(.film)
+        let halation = try XCTUnwrap(toggle("Halation"))
+        halation.click()
+        XCTAssertNotNil(value(of: halation) { $0 == 0 }, "Halation off")
+        app.typeKey("z", modifierFlags: .command)
+        XCTAssertNotNil(value(of: halation) { $0 == 1 }, "Halation on again after Edit › Undo")
+        choose(["Edit", "Redo"])
+        XCTAssertNotNil(value(of: halation) { $0 == 0 }, "Halation off again after Edit › Redo")
+
+        // Its Reset arrow puts back the film's defaults: Halation off, once that's made the default.
+        choose(["Preset", "Make Default for Kodak Portra 400"])
+        panel.buttons["Reset Halation"].click()
+        XCTAssertNotNil(value(of: halation) { $0 == 0 }, "Halation's Reset after Make Default: off, the default")
+        choose(["Preset", "Restore Factory Defaults"])
+        XCTAssertNotNil(value(of: halation) { $0 == 1 }, "Halation on after Restore Factory Defaults")
+
+        waitForRender()
+        // Its size, at the end of the subtitle: 1 200 × 800, its thousands as the Mac's region writes them.
+        XCTAssert(main.title.hasSuffix("× 800"), "the photo before it turns: “\(main.title)”")
+        choose(["Image", "Rotate Left"])
+        waitForRender()
+        XCTAssert(main.title.contains("800 ×"), "Image › Rotate Left: “\(main.title)”")
+
+        choose(["SpektraMac", "Quit SpektraMac"])
+        XCTAssert(app.wait(for: .notRunning, timeout: 10), "SpektraMac › Quit SpektraMac")
+    }
+
+    /// The menus' keyboard shortcuts, each in crop mode or not, as listed, which must change what the
+    /// app shows. XCUITest can't read a menu item's shortcut, so they're listed here, from the app's
+    /// commands, in an order where each changes something. Not ⌘[ and ⌘], which macOS gives other
+    /// keys on a keyboard without brackets of their own, nor ⌘?, which opens the browser.
+    @MainActor func testMenuShortcuts() throws {
+        try launch(photos: 3)
+        defer { quit() }
+        try beginWalk(cropping: false)
+        var findings: [String] = []
+        let shortcuts: [(name: String, key: String, modifiers: XCUIElement.KeyModifierFlags, cropping: Bool)] = [
+            ("File › Open…", "o", .command, false), ("File › Save…", "s", .command, false),
+            ("File › Export LUT…", "e", [.command, .shift], false),
+            ("View › Film", "2", .command, false), ("View › Print", "1", .command, false),
+            ("View › Camera Settings", "1", [.command, .option], false), ("View › Print Settings", "3", [.command, .option], false),
+            ("View › Film Settings", "2", [.command, .option], false),
+            ("View › Zoom In", "+", .command, false), ("View › Zoom Out", "-", .command, false),
+            ("View › Zoom In", "+", .command, false), ("View › Zoom to Fit", "0", .command, false),
+            ("View › Show Original", "m", [], false), ("View › Hide Inspector", "i", [.command, .control], false),
+            ("Image › Crop", "k", .command, false), ("Image › Rotate Left", "l", .command, false),
+            ("Image › Rotate Right", "r", .command, false),
+            ("Image › Rotate Left, cropping", "l", .command, true), ("Image › Rotate Right, cropping", "r", .command, true),
+            ("Image › Crop, cropping", "k", .command, true),
+            ("Edit › Undo", "z", .command, false), ("Edit › Redo", "z", [.command, .shift], false),
+            ("Preset › Open Preset…", "o", [.command, .shift], false), ("Preset › Save Preset…", "s", [.command, .shift], false),
+            ("Window › Log", "l", [.command, .option], false),
+        ]
+        for shortcut in shortcuts {
+            if try putBack(cropping: shortcut.cropping) {
+                lastLook = nil
+            }
+            let before = try lastLook ?? look()
+            app.typeKey(shortcut.key, modifierFlags: shortcut.modifiers)
+            if try !afterPress(shortcut.name, before: before, cropping: shortcut.cropping, findings: &findings) {
+                findings.append("\(shortcut.name): changed nothing")
+            }
+        }
+        XCTAssert(findings.isEmpty, "\(findings.count) findings:\n" + findings.joined(separator: "\n"))
+    }
+
+    /// Menu items the walk leaves alone, by title, for what they'd do outside the app.
+    private static let menuItemsLeftAlone: [String: String] = [
+        "Quit SpektraMac": "ends the app: testWhatTheControlsDo presses it last",
+        "Services": "other apps' services",
+        "Hide Others": "hides the other apps",
+        "Show All": "shows the other apps",
+        "AutoFill": "shows your contacts and passwords",
+        "Start Dictation…": "asks to turn Dictation on",
+        "Emoji & Symbols": "opens macOS's Character Viewer",
+        "Move & Resize": "arranges the screen's windows, other apps' too",
+        "Full Screen Tile": "arranges the screen's windows, other apps' too",
+        "SpektraMac Help": "opens the guide in the browser",
+    ]
+
+    /// macOS's alternates, by identifier: shown in place of the item above them only while ⌥ is
+    /// held, they do what it does to every window, or quit.
+    private static let alternates: Set<String> = [
+        "closeAll:", "miniaturizeAll:", "zoomAll:", "alternateArrangeInFront:", "NSAlternateQuitMenuItem",
+    ]
+
+    /// What may change nothing there is to see, by the start of its name: pressed, it mustn't crash
+    /// or hang the app, or show an error, and isn't pressed again.
+    private static let changesNothingToSee: [String: String] = [
+        "Preset › Make Default for": "the settings stay as they are; testWhatTheControlsDo checks what it does",
+        "Preset › Restore Factory Defaults": "at the factory defaults already, as the walk leaves them",
+        "Window › Bring All to Front": "the app's windows are in front already",
+        "Window › SpektraMac": "the window is in front already",
+        "Window › Fill": "the window fills the screen already, after Zoom",
+        "Window › Center": "the window is in the middle already, after Fill",
+        "View › Sort By ›": "the test's photos, written one after another, are in the same order by name and by each date",
+    ]
+
+    /// The kinds of control in the window that a click presses, by the name a finding gives them.
+    private static let pressable: [XCUIElement.ElementType: String] = [
+        .button: "button", .checkBox: "switch", .radioButton: "segment", .tab: "segment", .popUpButton: "pop-up",
+        .menuButton: "menu button", .disclosureTriangle: "disclosure triangle",
+    ]
+
+    /// What the app shows: its windows and any menu open, as accessibility sees them, each element a
+    /// line of its kind, names, value, state and place; how the main window looks; and the
+    /// pasteboard, for Copy.
+    private struct Look: Equatable {
+        let elements: [String]
+        let pixels: Data
+        let pasteboard: Int
+    }
+
+    /// What the app showed after the last press, if nothing was put back since: what the next press
+    /// changes.
+    private var lastLook: Look?
+    /// The app's elements, as the last look found them: what's put back is read from them.
+    private var lastShown: XCUIElementSnapshot?
+    /// Whether the walk's state has the strip of thumbnails, as it had when the walk began.
+    private var stripShown = false
+    /// How many menus the app has with none open: the Apple menu is one, closed.
+    private var restingMenus = 0
+
+    /// Once the photo has rendered, notes what the walk puts back after each press, and puts the
+    /// app in `cropping`'s mode.
+    @MainActor private func beginWalk(cropping: Bool) throws {
+        waitForRender()
+        stripShown = app.windows["main"].sliders["Photos"].exists
+        restingMenus = Self.elements(of: try app.snapshot()).filter { $0.elementType == .menu }.count
+        _ = try look()
+        try putBack(cropping: cropping)
+        lastLook = nil
+    }
+
+    /// Keeps the list of what the walk pressed in the test's result, where it tells whether a control
+    /// was reached, and fails on an error in the Log, which a press could have logged and closed, or
+    /// on `findings`.
+    @MainActor private func endWalk(pressed: [String], unchanged: [String], findings: [String]) throws {
+        let attachment = XCTAttachment(string: pressed.joined(separator: "\n")
+            + "\n\nChanged nothing the first time, so pressed again after the others:\n" + unchanged.joined(separator: "\n"))
+        attachment.name = "What the walk pressed"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        app.typeKey("l", modifierFlags: [.command, .option])
+        let log = app.windows["Log"]
+        XCTAssert(log.waitForExistence(timeout: 5), "the Log window")
+        let errors = log.staticTexts.matching(NSPredicate(format: "value BEGINSWITH '⚠️'")).allElementsBoundByIndex
+            .map { $0.value as? String ?? "" }
+        XCTAssert(errors.isEmpty, "errors in the Log:\n" + errors.joined(separator: "\n"))
+        XCTAssert(findings.isEmpty, "\(findings.count) findings:\n" + findings.joined(separator: "\n"))
+    }
+
+    /// `snapshot` and every element under it.
+    private static func elements(of snapshot: XCUIElementSnapshot) -> [XCUIElementSnapshot] {
+        [snapshot] + snapshot.children.flatMap { elements(of: $0) }
+    }
+
+    /// What the app shows once it has settled: its renders done, and the pointer on the photo, where
+    /// nothing shows under it.
+    @MainActor private func look() throws -> Look {
+        let main = app.windows["main"]
+        if main.exists {
+            // Read here rather than waited for with an expectation, which looks once a second.
+            let deadline = Date.now.addingTimeInterval(30)
+            while ["Rendering", "Opening", "– Preview"].contains(where: main.title.contains), Date.now < deadline {
+                Thread.sleep(forTimeInterval: 0.1)
+            }
+            main.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).hover()
+        }
+        Thread.sleep(forTimeInterval: 0.3)
+        let shown = try app.snapshot()
+        lastShown = shown
+        var elements: [String] = []
+        func add(_ element: XCUIElementSnapshot, depth: Int) {
+            elements.append(String(repeating: " ", count: depth)
+                + "\(element.elementType.rawValue) \(element.identifier) “\(element.label)” “\(element.title)” "
+                + "\(element.value.map { "\($0)" } ?? "") \(element.isEnabled) \(element.isSelected) \(element.frame)")
+            for child in element.children {
+                add(child, depth: depth + 1)
+            }
+        }
+        // The menu bar's items change with what's chosen, but not what shows.
+        for child in shown.children where child.elementType != .menuBar {
+            add(child, depth: 0)
+        }
+        return Look(elements: elements, pixels: main.exists ? main.screenshot().pngRepresentation : Data(),
+                    pasteboard: NSPasteboard.general.changeCount)
+    }
+
+    /// After a press of what's called `name`, with the app showing `before` until then: whether it
+    /// changed what the app shows. Records in `findings` an error it showed, in the window's subtitle
+    /// or an alert, and throws if the app quit or stopped answering; then puts back what the walk
+    /// relies on.
+    @MainActor private func afterPress(_ name: String, before: Look, cropping: Bool, findings: inout [String]) throws -> Bool {
+        let after: Look
+        do {
+            after = try look()
+        } catch {
+            throw Stopped(message: "\(name): the app didn't answer after it: \(error)")
+        }
+        XCTAssertNotEqual(app.state, .notRunning, "\(name): the app quit")
+        findings += after.elements.filter { $0.contains("Couldn’t") || $0.contains("Couldn't") || $0.contains("Could not") }
+            .map { "\(name): an error: \($0.trimmingCharacters(in: .whitespaces))" }
+        lastLook = try putBack(cropping: cropping) ? nil : after
+        return after != before
+    }
+
+    private struct Stopped: Error, CustomStringConvertible {
+        let message: String
+        var description: String { message }
+    }
+
+    /// Whether the app, as `shown`, has something open over the main window: a menu, a panel, a
+    /// sheet, a popover or an alert, which Escape closes as their Cancel.
+    private func somethingIsOpen(_ shown: XCUIElementSnapshot) -> Bool {
+        let all = Self.elements(of: shown)
+        return all.filter { $0.elementType == .menu }.count > restingMenus
+            || all.contains { [.sheet, .popover, .dialog, .alert].contains($0.elementType) }
+    }
+
+    /// Puts the app back as the walk's state has it, after a press, as the last look found it: what
+    /// the press opened closed; the main window there, closed or minimized, and the app, hidden; in
+    /// crop mode or not; with the settings and the strip showing, and the photo rather than the
+    /// original. Says whether there was anything to put back.
+    @discardableResult @MainActor private func putBack(cropping: Bool) throws -> Bool {
+        var shown = try XCTUnwrap(lastShown)
+        var putBack = false
+        let main = app.windows["main"]
+        if somethingIsOpen(shown) || shown.children.contains(where: { $0.elementType == .window && $0.identifier != "main" })
+            || !main.isHittable {
+            // Escape only if something's open: in crop mode, it's Cancel.
+            var tries = 0
+            while tries < 3, somethingIsOpen(try app.snapshot()) {
+                app.typeKey(.escape, modifierFlags: [])
+                Thread.sleep(forTimeInterval: 0.5)
+                tries += 1
+            }
+            // Another window, such as About's or the Log, one at a time: closing one can close another.
+            let others = app.windows.matching(NSPredicate(format: "identifier != 'main'"))
+            var closes = 0
+            while closes < 3, others.count > 0, others.firstMatch.buttons[XCUIIdentifierCloseWindow].exists {
+                others.firstMatch.buttons[XCUIIdentifierCloseWindow].click()
+                closes += 1
+            }
+            if !main.exists || !main.isHittable {
+                app.activate()
+                if !main.exists || !main.isHittable {
+                    app.menuBarItems["Window"].click()
+                    app.menuBarItems["Window"].menuItems["SpektraMac"].click()
+                    XCTAssert(main.waitForExistence(timeout: 5), "the main window back")
+                }
+            }
+            shown = try app.snapshot()
+            putBack = true
+        }
+        var window = Self.elements(of: shown).filter { $0.elementType == .window && $0.identifier == "main" }
+        var inWindow = window.flatMap(Self.elements(of:))
+        let title = window.first?.title ?? ""
+        // The settings, by their tabs: with several photos, the strip is the window's first scroll view.
+        if !inWindow.contains(where: { $0.elementType == .radioButton && $0.label == "Camera" }) {
+            app.typeKey("i", modifierFlags: [.command, .control])
+            putBack = true
+        }
+        if title.hasSuffix("– Original") {
+            chooseFromViewMenu("Show Original")
+            putBack = true
+        }
+        if title.hasSuffix("– Cropping") != cropping {
+            app.typeKey("k", modifierFlags: .command)
+            let deadline = Date.now.addingTimeInterval(10)
+            while main.title.hasSuffix("– Cropping") != cropping, Date.now < deadline {
+                Thread.sleep(forTimeInterval: 0.1)
+            }
+            putBack = true
+            // Out of crop mode, the strip is back.
+            window = [try main.snapshot()]
+            inWindow = window.flatMap(Self.elements(of:))
+        }
+        if stripShown, !cropping, !inWindow.contains(where: { $0.elementType == .slider && $0.label == "Photos" }) {
+            chooseFromViewMenu("Show Thumbnails")
+            putBack = true
+        }
+        return putBack
+    }
+
+    /// Chooses the menu item at `path`: its menu, any submenus, and the item.
+    @MainActor private func choose(_ path: [String]) {
+        let bar = app.menuBarItems[path[0]]
+        bar.click()
+        var menu: XCUIElement = bar
+        for title in path.dropFirst().dropLast() {
+            menu = menu.menuItems[title]
+            menu.hover()
+        }
+        menu.menuItems[path[path.count - 1]].click()
+    }
+
+    /// Opens the menu `bar` and presses its first item, by its path, that `wanted` picks: enabled, or
+    /// in a submenu, and not left alone. Returns its path and whether it changed what the app shows;
+    /// nil, the menu closed again, if there's none.
+    @MainActor private func pressItem(in bar: String, findings: inout [String], where wanted: ([String]) -> Bool) throws
+        -> (path: [String], changed: Bool)? {
+        let before = try lastLook ?? look()
+        let menuBarItem = app.menuBarItems[bar]
+        menuBarItem.click()
+        func first(in menu: XCUIElementSnapshot, at place: [String]) -> [String]? {
+            for item in menu.children where item.elementType == .menuItem && item.isEnabled && !item.title.isEmpty
+                && Self.menuItemsLeftAlone[item.title] == nil && !Self.alternates.contains(item.identifier) {
+                let path = place + [item.title]
+                if let submenu = item.children.first(where: { $0.elementType == .menu }) {
+                    if let found = first(in: submenu, at: path) {
+                        return found
+                    }
+                } else if wanted(path) {
+                    return path
+                }
+            }
+            return nil
+        }
+        // Open once the click returns: waited for, it's looked for once a second.
+        guard let items = try? menuBarItem.menus.firstMatch.snapshot(), let path = first(in: items, at: [bar]) else {
+            app.typeKey(.escape, modifierFlags: [])
+            return nil
+        }
+        var menu: XCUIElement = menuBarItem
+        for title in path.dropFirst().dropLast() {
+            menu = menu.menuItems[title]
+            menu.hover()
+        }
+        menu.menuItems[path[path.count - 1]].click()
+        return (path, try afterPress(path.joined(separator: " › "), before: before, cropping: false, findings: &findings))
+    }
+
+    /// Presses every control in the main window, as the walk finds them, in `cropping`'s mode. A
+    /// disclosure triangle that's open is pressed twice, so what it shows is pressed too; a closed one
+    /// once, and left open. A switch is pressed once: turned off, its group's Reset arrow is there to
+    /// press.
+    @MainActor private func pressEveryButton(cropping: Bool) throws {
+        try beginWalk(cropping: cropping)
+        var findings: [String] = [], pressed: [String] = [], unchanged: [String] = [], retried: [String] = []
+        // Until a round finds nothing new: a control pressed again can show others, as Print does the
+        // Print tab's settings.
+        repeat {
+            while let control = try nextControl(where: { !pressed.contains($0) }) {
+                pressed.append(control.name)
+                for _ in control.isOpenDisclosure ? 1...2 : 1...1 {
+                    let before = try lastLook ?? look()
+                    control.element.click()
+                    // A menu it opens, such as More's: its items, to press in turn.
+                    let items = control.type == .button || control.type == .menuButton
+                        ? try openMenu()?.snapshot().children
+                            .filter { $0.elementType == .menuItem && $0.isEnabled && !$0.title.isEmpty }.map(\.title) ?? []
+                        : []
+                    if try !afterPress(control.name, before: before, cropping: cropping, findings: &findings) {
+                        unchanged.append(control.name)
+                    }
+                    for item in items {
+                        let name = "\(control.name) › \(item)"
+                        pressed.append(name)
+                        let before = try lastLook ?? look()
+                        control.element.click()
+                        openMenu()?.menuItems[item].click()
+                        if try !afterPress(name, before: before, cropping: cropping, findings: &findings) {
+                            findings.append("\(name): changed nothing")
+                        }
+                    }
+                }
+            }
+            for name in unchanged where !retried.contains(name) {
+                retried.append(name)
+                guard let control = try nextControl(where: { $0 == name }) else {
+                    findings.append("\(name): changed nothing, and wasn't there to press again")
+                    continue
+                }
+                let before = try lastLook ?? look()
+                control.element.click()
+                if try !afterPress(name, before: before, cropping: cropping, findings: &findings) {
+                    findings.append("\(name): changed nothing")
+                }
+            }
+        } while try nextControl(where: { !pressed.contains($0) }) != nil
+        try endWalk(pressed: pressed, unchanged: retried, findings: findings)
+    }
+
+    /// A control in the main window, as the walk names and presses it.
+    private struct Control {
+        let name: String
+        let type: XCUIElement.ElementType
+        let element: XCUIElement
+        let isOpenDisclosure: Bool
+    }
+
+    /// The first control in the main window whose name `wanted` picks: enabled, and not the window's
+    /// own buttons in its title bar, which the menus' walk presses as File › Close, Window › Minimize
+    /// and View › Enter Full Screen. Named by its kind and label, and its place among those of the
+    /// same name.
+    @MainActor private func nextControl(where wanted: (String) -> Bool) throws -> Control? {
+        let main = app.windows["main"]
+        var count: [String: Int] = [:]
+        for element in Self.elements(of: try main.snapshot()) {
+            guard let kind = Self.pressable[element.elementType], !element.identifier.hasPrefix("_XCUI:") else { continue }
+            let base = "\(kind) “\(element.label.isEmpty ? element.identifier : element.label)”"
+            let index = count[base, default: 0]
+            count[base] = index + 1
+            let name = index == 0 ? base : "\(base) #\(index + 1)"
+            if element.isEnabled, wanted(name) {
+                let query = main.descendants(matching: element.elementType)
+                    .matching(NSPredicate(format: "label == %@ AND identifier == %@", element.label, element.identifier))
+                return Control(name: name, type: element.elementType, element: query.element(boundBy: index),
+                               isOpenDisclosure: element.elementType == .disclosureTriangle && (element.value as? Int) == 1)
+            }
+        }
+        return nil
+    }
+
+    /// The menu a press opened: the one whose items can be clicked.
+    @MainActor private func openMenu() -> XCUIElement? {
+        app.menus.allElementsBoundByIndex.first { $0.menuItems.firstMatch.isHittable }
+    }
+
     // MARK: Accessibility
 
     /// The accessibility audit (missing labels, contrast, hit areas, clipped text…) of the main window
@@ -557,6 +1068,35 @@ final class SpektraMacUITests: XCTestCase {
             try app.performAccessibilityAudit { issue in
                 findings.append("\(appearance): \(Self.describe(issue))")
                 return true
+            }
+        }
+        XCTAssert(findings.isEmpty, "\(findings.count) findings:\n" + findings.joined(separator: "\n"))
+    }
+
+    /// The audit of each settings tab with every group's options open, in light and in dark mode: a
+    /// state the walk of the buttons reaches and the tabs' audit doesn't, with the options closed
+    /// (#406). The walk's other states are menus, panels and the modes the other audits check.
+    @MainActor func testAccessibilityAuditWithEveryOptionOpen() throws {
+        var findings: [String] = []
+        for appearance in ["light", "dark"] {
+            try launch(appearance: appearance)
+            defer { quit() }
+            waitForRender()
+            for tab in Tab.allCases {
+                showTab(tab)
+                // A group switched off by default, such as Lens diffusion, has its options greyed out.
+                let closed = panel.disclosureTriangles.matching(NSPredicate(format: "label ENDSWITH ' options' AND value == 0 AND enabled == true"))
+                for _ in 0..<10 where closed.count > 0 {
+                    closed.firstMatch.click()
+                }
+                XCTAssertEqual(closed.count, 0, "\(appearance), \(tab) tab: every group's options open")
+                // The pointer off the settings, and once the options have opened.
+                app.windows["main"].coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).hover()
+                Thread.sleep(forTimeInterval: 1)
+                try app.performAccessibilityAudit { issue in
+                    findings.append("\(appearance), \(tab) tab: \(Self.describe(issue))")
+                    return true
+                }
             }
         }
         XCTAssert(findings.isEmpty, "\(findings.count) findings:\n" + findings.joined(separator: "\n"))
