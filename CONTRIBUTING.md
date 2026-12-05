@@ -212,10 +212,14 @@ commit it. A change that makes renders faster or leaner on purpose records the n
 
 ### Merging
 
-A pull request can merge on its tests, without its code being read, as long as it doesn't change them. The files that
-decide whether the tests pass, the tests themselves, their baselines, the reference data's manifests, `tools/` and the
-project's shared settings, are listed in [`tools/guarded-paths`](tools/guarded-paths). A pull request that changes one
-of them is the maintainer's to merge.
+Only the maintainer merges, and only the maintainer's own agents, working from the maintainer's account, can be let
+merge without the maintainer reading the code. Pull requests from anyone else are read and merged by the maintainer,
+whatever their tests say.
+
+An agent's pull request can merge on its tests, without its code being read, as long as it doesn't change them. The
+files that decide whether the tests pass, the tests themselves, their baselines, the reference data's manifests,
+`tools/` and the project's shared settings, are listed in [`tools/guarded-paths`](tools/guarded-paths). A pull request
+that changes one of them is the maintainer's to merge.
 
 For agents, `tools/merge-guard.py` holds such a merge. It runs as a Claude Code hook in the maintainer's own settings,
 outside the repository, so a pull request can't change it, and Claude can't turn it off. Before each Bash command, it
