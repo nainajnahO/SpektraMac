@@ -43,7 +43,8 @@ Xcode 27, and your own signing team or **Sign to Run Locally**.
 The tests run from five test plans of the shared SpektraMac scheme:
 
 - **Fast**, [`Fast.xctestplan`](Fast.xctestplan), for every pull request: the engine's tests, in `Engine/Tests/`, and
-  the app's logic tests, in `AppTests/`, under Metal's validation. About a minute once built.
+  the app's logic tests and its pictures, in `AppTests/`, under Metal's validation. About a minute and a half once
+  built.
 - **Slow**, [`Slow.xctestplan`](Slow.xctestplan), for when you can leave the Mac alone: the UI tests, in `UITests/`.
   About twenty-nine and a half minutes, and they take over the screen.
 - **Sanitizers**, [`Sanitizers.xctestplan`](Sanitizers.xctestplan), with the Slow plan: the engine's and the app's
@@ -161,6 +162,7 @@ Each Swift Testing test names its kind with a tag, declared in its target's `Tag
 - `parity`: reads Spektrafilm's reference data in `golden/`, so it can't run without it; and `portReport`, which reads
   what `tools/port_report.py` hands it instead.
 - `logic`: the rest of the engine's tests, and the app's: what the code works out from what it's given.
+- `picture`: compares how one of the app's views looks with the picture approved for it (see [Pictures](#pictures)).
 
 A new test takes its kind's tag. The UI tests use XCTest, which has no tags, and the Slow plan runs their whole target.
 
@@ -199,6 +201,43 @@ step evaluates none of them (#386). Each other action is held to what it evaluat
 failure names each evaluation and what SwiftUI says changed it. A view of its own that the tests should count logs
 the same way, with `let _ = Evaluations.areLogged ? Self._logChanges() : ()` at the top of its body. They're a suite
 in `PhotoModelTests`, so that the two take turns rather than open photos side by side (#443).
+
+### Pictures
+
+A change can look wrong without failing a test, so the app's tests also draw each of its views, in light and in dark
+mode, and compare each picture, pixel for pixel, with the one approved for it in `AppTests/Approved`
+([`AppTests/PictureTests.swift`](AppTests/PictureTests.swift)): the window with no photo, with a photo, and in crop
+mode; the settings panel on each tab; the strip with three photos; and the Log window. They take about 25 seconds. A
+point's change of padding fails them, and so does a change to the simulation that shows in their photos, which are
+generated gradients.
+
+Each view is drawn off-screen, on its own, with its appearance set on it, so the pictures are the same whatever your
+Mac's appearance or the time of day. That has its limits:
+
+- The window is drawn as a window in the background draws: its Liquid Glass, which the window server draws, shows as
+  plain shapes. Drawn as a whole window, the glass came out black, and SwiftUI's `ImageRenderer` drew the settings
+  blank, as it leaves out what AppKit draws.
+- The window shows the Film tab, as which tab shows is kept for a window's scene and the drawn view has none. The other
+  tabs are pictured as the settings panel alone.
+- The Log window is pictured with no messages, as each message has the time it was written.
+- The pictures are of the Mac they were approved on: another Mac or macOS version may draw some text or the photo a
+  pixel differently. Then look at the differences and approve the new pictures.
+
+A picture matches only if every pixel's every channel does: drawing the same commit gives the same pixels run after
+run, so a tolerance would only hide changes. When one differs, the test fails naming it and how many pixels differ, and
+attaches the approved picture, the new one, and their difference, what differs in red over the approved picture faded,
+to the run's result bundle, which `tools/test.sh` keeps in the folder it names. Xcode shows them in the test report
+(`open <that folder>/Fast.xcresult`). A view with no approved picture yet fails the same way, with its new picture.
+
+Once you've looked at them, and they look as they should, approve the new pictures and commit them with the change:
+
+```sh
+tools/approve-pictures.py <the folder tools/test.sh printed>/Fast.xcresult
+```
+
+It copies each new picture into `AppTests/Approved`, in place of the one there. The approved pictures are guarded like
+the tests (see [Merging](#merging)): a pull request that changes one waits for the maintainer, who looks at the pictures
+rather than the code.
 
 ### UI tests
 
