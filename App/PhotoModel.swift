@@ -563,9 +563,9 @@ final class PhotoModel {
     private static let handOverWindow = Duration.milliseconds(500)
 
     /// Takes the photos Finder's Open With or the Dock icon hands over. Those chosen together
-    /// arrive in more than one call, the first of them last (80–230 ms apart on macOS 27.2,
-    /// through SwiftUI's app delegate), so a call within ``handOverWindow`` of the last opens its
-    /// photos with that one's, not in place of them.
+    /// arrive in more than one call, the first of them last (80–230 ms apart on macOS 27.2), so a
+    /// call within ``handOverWindow`` of the last opens its photos with that one's, not in place
+    /// of them.
     func receive(_ urls: [URL]) {
         let now = ContinuousClock.now
         if let last = handedOver, now - last.at < Self.handOverWindow {

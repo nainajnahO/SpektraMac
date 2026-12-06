@@ -202,13 +202,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         default: break
         }
         model.makeHomeFolder()
+        // In place of AppKit's handler, which hands the photos to SwiftUI: before passing them on
+        // to `application(_:open:)`, SwiftUI closed the main window and opened it again for each
+        // of them, about 0.1 s apiece on the main thread, half a minute for 300 (#429).
+        NSAppleEventManager.shared().setEventHandler(self, andSelector: #selector(openDocuments(_:withReplyEvent:)),
+                                                     forEventClass: AEEventClass(kCoreEventClass),
+                                                     andEventID: AEEventID(kAEOpenDocuments))
     }
 
-    /// Photos sent by Finder's Open With and the Dock icon (the app's document types). Not
-    /// SwiftUI's `onOpenURL` on the window, which gets only the first of several sent together
-    /// (macOS 27.2).
-    func application(_ application: NSApplication, open urls: [URL]) {
+    /// Photos sent by Finder's Open With and the Dock icon (the app's document types), in an Open
+    /// Documents event. The main window comes to the front to show them, as it did through SwiftUI,
+    /// and opens again if it was closed.
+    @objc private func openDocuments(_ event: NSAppleEventDescriptor, withReplyEvent reply: NSAppleEventDescriptor) {
+        // A list of files, or one file alone.
+        guard let files = event.paramDescriptor(forKeyword: AEKeyword(keyDirectObject))?
+            .coerce(toDescriptorType: DescType(typeAEList)) else { return }
+        let urls = (0..<files.numberOfItems).compactMap { files.atIndex($0 + 1)?.fileURLValue }
         model.receive(urls)
+        // SwiftUI keeps the window when it's closed, named by the scene's id. None yet at launch,
+        // when SwiftUI opens it.
+        NSApp.windows.first { $0.identifier?.rawValue == "main" }?.makeKeyAndOrderFront(nil)
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {

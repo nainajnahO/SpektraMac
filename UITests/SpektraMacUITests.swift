@@ -273,6 +273,46 @@ final class SpektraMacUITests: XCTestCase {
                        "the strip glides to the photo clicked once the pointer has left")
     }
 
+    /// 300 photos sent together, as Finder's Open With sends all those chosen in it, open on the
+    /// first, with all of them in the strip, and the app answers within a second all the while: it
+    /// was held up for about 30 seconds before it had them all (#429).
+    @MainActor func testOpeningHundredsOfPhotosTogether() throws {
+        try launch()
+        defer { quit() }
+        // One photo, copied: the time is the app's for each file, not for each photo's pixels.
+        let first = try writePhoto(named: "001.jpg")
+        let photos = try [first] + (2...300).map {
+            let copy = folder.appending(path: String(format: "%03d.jpg", $0))
+            try FileManager.default.copyItem(at: first, to: copy)
+            return copy
+        }
+        let built = Bundle.main.bundleURL.deletingLastPathComponent().appending(path: "SpektraMac.app")
+        let sent = expectation(description: "Sent the photos")
+        NSWorkspace.shared.open(photos, withApplicationAt: built, configuration: NSWorkspace.OpenConfiguration()) { _, error in
+            XCTAssertNil(error)
+            sent.fulfill()
+        }
+        // Each read of the window's title is answered by the app's main thread: a read that takes
+        // more than a second means the app was held up that long.
+        let window = app.windows["main"]
+        let strip = window.sliders["Photos"]
+        let clock = ContinuousClock()
+        let deadline = clock.now + .seconds(120)
+        var longest = Duration.zero
+        var title = ""
+        repeat {
+            longest = max(longest, clock.measure { title = window.title })
+            Thread.sleep(forTimeInterval: 0.1)
+        } while !(title.hasPrefix("001.jpg") && (title.contains("Screen size") || title.contains("Full resolution")))
+            && clock.now < deadline
+        wait(for: [sent], timeout: 5)
+        XCTAssert(title.hasPrefix("001.jpg"), "the first photo, rendered: “\(title)”")
+        XCTAssertLessThan(longest, .seconds(1), "the longest wait for the app to answer")
+        // A thumbnail and the space after it are 40 points wide.
+        XCTAssert(strip.waitForExistence(timeout: 10), "the strip")
+        XCTAssertEqual(strip.frame.width / 40, 300, accuracy: 1, "300 thumbnails in the strip")
+    }
+
     // MARK: Undo
 
     /// Edit › Undo names the change, and is greyed out once there's nothing left to undo.
