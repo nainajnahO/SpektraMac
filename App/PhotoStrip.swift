@@ -72,6 +72,7 @@ struct PhotoStrip: View {
     }
 
     var body: some View {
+        let _ = Evaluations.areLogged ? Self._logChanges() : ()
         ScrollViewReader { scroll in
             ScrollView(.horizontal) {
                 // On the row's head: they grow down from it, out of the toolbar.

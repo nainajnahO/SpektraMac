@@ -29,6 +29,7 @@ struct ContentView: View {
     // shows a control reads it in a view of its own (``ShowPicker``, ``SettingsPanel``).
     var body: some View {
         @Bindable var model = model
+        let _ = Evaluations.areLogged ? Self._logChanges() : ()
         editor
             // For View › Show Thumbnails, while there are photos to show them of. Around
             // ``editor`` rather than in it: with one more modifier there, the type checker gave up
@@ -368,6 +369,7 @@ private struct ShowPicker: View {
     @Environment(PhotoModel.self) private var model
 
     var body: some View {
+        let _ = Evaluations.areLogged ? Self._logChanges() : ()
         Picker("Show", selection: Binding { model.showsFilm } set: { model.controls.scanFilm = $0 }) {
             Text("Print").tag(false)
             Text("Film").tag(true)
@@ -1497,6 +1499,7 @@ private struct MoreButton: View {
     @State private var menu = MoreMenu()
 
     var body: some View {
+        let _ = Evaluations.areLogged ? Self._logChanges() : ()
         Button("More", systemImage: "ellipsis") { menu.popUp(for: model) }
             .background(MenuAnchor(menu: menu))
     }
