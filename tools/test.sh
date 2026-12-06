@@ -189,13 +189,24 @@ run_changed_again() {
 # (#402). The percent leaves room for the lines a run reaches or not by timing, as a render cancelled or not
 # (the app's coverage moved 0.03 % between two runs). Raise a floor as coverage grows; lowering one is the
 # maintainer's call, as for a tolerance (#399).
+#
+# The engine's is read from its own files, wherever the report lists them: Xcode builds it as a framework
+# of its own in one build, listed as SpektraEngine, and links it into its tests and the app in another, with
+# its files under SpektraEngineTests. Its lines read the same either way.
 coverage_floors="SpektraEngine:95 SpektraMac.app:43"
 check_coverage() {
     local report floor target least percent coverage=""
-    report=$(xcrun xccov view --report --only-targets --json "$logs/Coverage.xcresult" 2> /dev/null || echo '[]')
+    report=$(xcrun xccov view --report --json "$logs/Coverage.xcresult" 2> /dev/null || echo '{}')
     for floor in $coverage_floors; do
         target=${floor%:*} least=${floor#*:}
-        percent=$(jq -r --arg target "$target" '.[]? | select(.name == $target) | .lineCoverage * 1000 | floor / 10' <<< "$report")
+        if [[ $target == SpektraEngine ]]; then
+            # Each file once, as the target that ran most of it read it.
+            percent=$(jq -r '[.targets[]?.files[] | select(.path | contains("/Engine/Sources/"))]
+                | group_by(.path) | map(max_by(.coveredLines)) | select(length > 0)
+                | (map(.coveredLines) | add) * 1000 / (map(.executableLines) | add) | floor / 10' <<< "$report")
+        else
+            percent=$(jq -r --arg target "$target" '.targets[]? | select(.name == $target) | .lineCoverage * 1000 | floor / 10' <<< "$report")
+        fi
         if [[ -z $percent ]]; then
             echo "No coverage of $target"
             status=1

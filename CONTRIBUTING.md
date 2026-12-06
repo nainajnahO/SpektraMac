@@ -230,7 +230,9 @@ The Coverage plan measures how much of the engine's code and the app's the tests
 `tools/test.sh --slow` fails when either is under its floor, set in the script: a percent under what each had
 when the floor was set, rounded down, so new code comes with tests, and a line a run reaches or not by timing
 doesn't fail it. Raise a floor as coverage grows. Lowering one is the maintainer's
-call, as loosening a tolerance is. To see each file's coverage, from the result bundle the script names:
+call, as loosening a tolerance is. The engine's is read from the files in `Engine/Sources`: one build lists them
+under a `SpektraEngine` target, another under `SpektraEngineTests`, as Xcode links the engine as a framework or
+into each binary. To see each file's coverage, from the result bundle the script names:
 
 ```sh
 xcrun xccov view --report --files-for-target SpektraMac.app <logs>/Coverage.xcresult
