@@ -231,12 +231,20 @@ final class SpektraMacUITests: XCTestCase {
         // Under the strip, as high again as it is: the top of the canvas, and the foot of the
         // thumbnail under the pointer, grown.
         let underTheStrip = strip.frame.offsetBy(dx: 0, dy: strip.frame.height)
+        let on = strip.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         let off = window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
         off.hover()
         Thread.sleep(forTimeInterval: 1)
         let alone = try pixels(of: window, in: underTheStrip)
+        on.hover()
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertNotEqual(try pixels(of: window, in: underTheStrip), alone, "the thumbnails grown under the pointer")
+        off.hover()
+        Thread.sleep(forTimeInterval: 1)
+        // Ends with the pointer off the strip: left on it, the next test's photos open under it, and
+        // the window's title names the thumbnail there rather than the photo open.
         measureHitches {
-            strip.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).hover()
+            on.hover()
             Thread.sleep(forTimeInterval: 1)
             off.hover()
             Thread.sleep(forTimeInterval: 1)
@@ -244,9 +252,6 @@ final class SpektraMacUITests: XCTestCase {
             XCTAssertEqual(try? pixels(of: window, in: underTheStrip), alone,
                            "the thumbnails as they were once the pointer has left")
         }
-        strip.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).hover()
-        Thread.sleep(forTimeInterval: 1)
-        XCTAssertNotEqual(try pixels(of: window, in: underTheStrip), alone, "the thumbnails grown under the pointer")
     }
 
     /// A settings group closes and opens, its Options open and close, and the Development row's
