@@ -75,7 +75,9 @@ result bundle in the folder it names, and deletes the app the run built, so that
 Finder's Open With.
 
 Then it runs the plan's tests that the branch adds or changes again, until one fails: 20 times each in the Fast plan, 5
-in the Slow, whose UI tests take up to a minute each. So a test that fails one run in five doesn't merge on a lucky run.
+in the Slow, whose UI tests take up to a few minutes each. So a test that fails one run in five doesn't merge on a lucky
+run. Each test repeats in a run of its own, so the time limit below holds for each test's repetitions, not for all of
+them together.
 A test counts as changed when a line the branch changes since it left `origin/main` is in its function: the nearest
 `func` above the line. A change to a helper alone repeats no test.
 

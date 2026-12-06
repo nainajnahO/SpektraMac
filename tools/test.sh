@@ -11,10 +11,10 @@
 # data, and says TEST SUCCEEDED when a filter matches nothing. Prints what failed and what didn't run; the
 # full log and the result bundles stay in the folder it names.
 #
-# Then it runs the plan's tests that the branch adds or changes again, until one fails, so that a test
-# that fails one run in five doesn't merge on a lucky run (#401). A test plan repeats every test or none,
-# so the script picks them: a test is changed when a line the branch changes since it left origin/main is
-# in its function, or the nearest function above the line is the test.
+# Then it runs the plan's tests that the branch adds or changes again, each in a run of its own, until one
+# fails, so that a test that fails one run in five doesn't merge on a lucky run (#401). A test plan repeats
+# every test or none, so the script picks them: a test is changed when a line the branch changes since it left
+# origin/main is in its function, or the nearest function above the line is the test.
 #
 # The plans run in Release, as the engine's parity tests take about six times as long unoptimized. A plan
 # can't choose a build configuration, and Release isn't built for the tests' @testable imports, so both are
@@ -135,7 +135,7 @@ check() {
 
 # Runs the plan's tests that the branch adds or changes again, until one fails.
 run_changed_again() {
-    local base functions changed_tests only repeated
+    local base functions changed_tests test number repeated
     # The functions the branch's changed lines are in, in the test folders: the nearest `func` above each
     # line, or above where lines were removed.
     if base=$(git -C "$repo" merge-base origin/main HEAD 2> /dev/null); then
@@ -169,18 +169,22 @@ run_changed_again() {
         if [[ -n $changed_tests ]]; then
             echo "The tests the branch adds or changes, up to $repetitions times each until one fails:"
             echo "$changed_tests"
-            only=()
-            while read -r test; do
-                only+=("-only-testing:$test")
-            done <<< "$changed_tests"
-            run test-without-building Repeated "${only[@]}" -run-tests-until-failure -test-iterations "$repetitions"
-            check Repeated
-            # A filter that matches nothing runs nothing, and xcodebuild calls that a success.
-            repeated=$(jq '[.. | objects | select(.nodeType? == "Test Case")] | length' <<< "$tests")
-            if (( repeated == 0 )); then
-                echo "None of them ran again"
-                status=1
-            fi
+            # Each in a run of its own, under the time limit: in one run, the 5 repetitions of #406's tests, about
+            # 11½ minutes a pass, would be stopped at 40 minutes, where each passes in under 15.
+            repeated=0 number=0
+            # From descriptor 3, as xcodebuild may read the loop's standard input.
+            while read -r test <&3 && (( status == 0 )); do
+                number=$((number + 1))
+                run test-without-building "Repeated-$number" "-only-testing:$test" -run-tests-until-failure \
+                    -test-iterations "$repetitions"
+                check "Repeated-$number"
+                # A filter that matches nothing runs nothing, and xcodebuild calls that a success.
+                if (( $(jq '[.. | objects | select(.nodeType? == "Test Case")] | length' <<< "$tests") == 0 )); then
+                    echo "$test didn't run again"
+                    status=1
+                fi
+                repeated=$((repeated + 1))
+            done 3<<< "$changed_tests"
             ran+=", $repeated changed up to ${repetitions}×"
         fi
     fi
