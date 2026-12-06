@@ -1,3 +1,4 @@
+import OSLog
 import SpektraEngine
 import SwiftUI
 
@@ -212,16 +213,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Photos sent by Finder's Open With and the Dock icon (the app's document types), in an Open
     /// Documents event. The main window comes to the front to show them, as it did through SwiftUI,
-    /// and opens again if it was closed.
+    /// and opens if it was closed or the photos launched the app.
     @objc private func openDocuments(_ event: NSAppleEventDescriptor, withReplyEvent reply: NSAppleEventDescriptor) {
         // A list of files, or one file alone.
         guard let files = event.paramDescriptor(forKeyword: AEKeyword(keyDirectObject))?
             .coerce(toDescriptorType: DescType(typeAEList)) else { return }
         let urls = (0..<files.numberOfItems).compactMap { files.atIndex($0 + 1)?.fileURLValue }
         model.receive(urls)
-        // SwiftUI keeps the window when it's closed, named by the scene's id. None yet at launch,
-        // when SwiftUI opens it.
-        NSApp.windows.first { $0.identifier?.rawValue == "main" }?.makeKeyAndOrderFront(nil)
+        // SwiftUI keeps the window when it's closed, named by the scene's id.
+        if let window = NSApp.windows.first(where: { $0.identifier?.rawValue == "main" }) {
+            window.makeKeyAndOrderFront(nil)
+            return
+        }
+        // None when the photos launched the app: SwiftUI opens its window at launch only for an
+        // Open Application event, which a launch by photos doesn't send. It opens it when asked to
+        // reopen, as by a click on the Dock icon: once the launch is done, the app asks itself.
+        // Tried first: `.defaultLaunchBehavior(.presented)` on the scene, and calling
+        // `applicationShouldHandleReopen` on SwiftUI's delegate, opened nothing (macOS 27.2).
+        let reopen = NSAppleEventDescriptor(eventClass: AEEventClass(kCoreEventClass),
+                                            eventID: AEEventID(kAEReopenApplication),
+                                            targetDescriptor: .currentProcess(),
+                                            returnID: AEReturnID(kAutoGenerateReturnID),
+                                            transactionID: AETransactionID(kAnyTransactionID))
+        DispatchQueue.main.async {
+            do {
+                _ = try reopen.sendEvent(options: .noReply, timeout: TimeInterval(kAEDefaultTimeout))
+            } catch {
+                Logger(subsystem: "nainajnahO.SpektraMac", category: "app")
+                    .error("Couldn't open the window for the photos: \(error.localizedDescription, privacy: .public)")
+            }
+        }
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
