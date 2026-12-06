@@ -45,7 +45,7 @@ The tests run from two test plans of the shared SpektraMac scheme:
 - **Fast**, [`Fast.xctestplan`](Fast.xctestplan), for every pull request: the engine's tests, in `Engine/Tests/`, and
   the app's logic tests, in `AppTests/`. About a minute once built.
 - **Slow**, [`Slow.xctestplan`](Slow.xctestplan), for when you can leave the Mac alone: the UI tests, in `UITests/`.
-  About five and a half minutes, and they take over the screen.
+  About ten minutes, and they take over the screen.
 
 The gate, which every pull request passes before it merges, runs the Fast plan:
 
@@ -142,7 +142,7 @@ whether a control is greyed out, what a menu item says, how a Reset arrow looks 
 accessibility audit (`performAccessibilityAudit()`) of the main window with each settings tab showing, with the
 exposure off a mark, and of the Log window, in light and in dark mode. Any audit finding fails the test.
 
-They take over the screen for about five and a half minutes, so run them when you can leave the Mac alone. macOS lets a
+They take over the screen for about ten minutes, so run them when you can leave the Mac alone. macOS lets a
 test drive an app only in Automation Mode, and by default turning it on asks for an administrator's password each time.
 Once, in Terminal, run this and enter your password, and after that the tests run unattended:
 
@@ -156,6 +156,43 @@ test opens (as Finder's Open With does) out of File › Open Recent. So the test
 app, and a run leaves your settings and Open Recent as they were. The audit sets the app's appearance itself
 (`-UITestAppearance light` or `dark`), so it checks both whatever your Mac's is. Each test starts with the main window
 alone, not the windows the app had open, and what's kept per window, such as which settings tab shows, may change.
+
+### What each action costs
+
+`UITests/CostTests.swift`, in the Slow plan, measures what each action costs the app: a step and a drag of the
+exposure strip, opening a photo, the next photo, a settings tab, crop mode and leaving it, and undo. Each runs five
+times under XCTest's `measure(metrics:)`, for the app's CPU time, cycles and instructions (`XCTCPUMetric`), its
+energy as macOS counts it per process (`proc_pid_rusage`, `ri_energy_nj`: the CPU's alone), and its GPU time as the
+GPU's driver counts it per process (what Activity Monitor's GPU column shows). Xcode holds each to its baseline, in
+`SpektraMac.xcodeproj/xcshareddata/xcbaselines`, for the maintainer's MacBook Pro (M1 Pro): an average over the
+baseline by more than its limit fails the test, and so do five iterations spread more than theirs. On another Mac
+there's no baseline, and the tests only report.
+
+| Metric | Most over the baseline | Most spread |
+|---|---|---|
+| Instructions | 10 % | 20 % |
+| Cycles | 15 % | 20 % |
+| CPU time | 30 % | 20 % |
+| Energy | 25 % | 25 % |
+| GPU time | 30 % | 35 % |
+
+Instructions and cycles vary least, 1 to 2 % between runs, and instructions catch the most: a second preview render at
+each step of a slider added 17 % to the step's instructions, 19 % to its energy, 26 % to its GPU time and 10 % to its
+CPU time. CPU time and energy depend on the clock speed macOS runs the app at, which depends on what the Mac did just
+before: right after the Fast plan, the same work took up to 20 % more CPU time, and 10 to 20 % less energy, than on
+the Mac rested, with the same instructions and cycles. A drag of the strip renders a preview each time the last one is
+done while the pointer moves, so how many depends on timing: its instructions are held to 20 % over their baseline, as
+they read up to 11 % over it in five runs. An action whose GPU time is under 10 ms renders nothing, and has no GPU
+baseline.
+
+Left alone for 10 seconds with a photo open, the app is held to budgets instead, on any Mac: 0.1 s of CPU, 100 mJ,
+10 ms of GPU, and 17 wakeups of its threads, which a timer firing each second goes over even when it does nothing.
+
+After a change that makes an action cost more on purpose, record new baselines and commit them with it: let the Mac
+idle for 10 minutes, run `tools/test.sh --slow`, then `tools/cost-baselines.py` with the `Slow.log` in the Logs folder
+it printed. Xcode's Set Baseline records a run of the scheme's Debug build, unoptimized, not the Release build the gate runs. On
+your own Mac, record your own the same way to compare, and don't commit them. The baselines and the idle budgets are
+guarded like tolerances (Merging).
 
 ### Runtime checks
 

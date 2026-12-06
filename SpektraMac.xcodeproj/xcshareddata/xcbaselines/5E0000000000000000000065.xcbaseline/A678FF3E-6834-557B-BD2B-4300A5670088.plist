@@ -1,0 +1,396 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>classNames</key>
+	<dict>
+		<key>SpektraMacUITests</key>
+		<dict>
+			<key>testCostOfASettingsTab()</key>
+			<dict>
+				<key>com.apple.dt.XCTMetric_CPU-nainajnahO.SpektraMac.cycles</key>
+				<dict>
+					<key>baselineAverage</key>
+					<real>336492.707</real>
+					<key>baselineIntegrationDisplayName</key>
+					<string>Local Baseline</string>
+					<key>maxPercentRegression</key>
+					<real>15.0</real>
+					<key>maxPercentRelativeStandardDeviation</key>
+					<real>20.0</real>
+				</dict>
+				<key>com.apple.dt.XCTMetric_CPU-nainajnahO.SpektraMac.instructions_retired</key>
+				<dict>
+					<key>baselineAverage</key>
+					<real>801758.1</real>
+					<key>baselineIntegrationDisplayName</key>
+					<string>Local Baseline</string>
+					<key>maxPercentRegression</key>
+					<real>10.0</real>
+					<key>maxPercentRelativeStandardDeviation</key>
+					<real>20.0</real>
+				</dict>
+				<key>com.apple.dt.XCTMetric_CPU-nainajnahO.SpektraMac.time</key>
+				<dict>
+					<key>baselineAverage</key>
+					<real>0.11</real>
+					<key>baselineIntegrationDisplayName</key>
+					<string>Local Baseline</string>
+					<key>maxPercentRegression</key>
+					<real>30.0</real>
+					<key>maxPercentRelativeStandardDeviation</key>
+					<real>20.0</real>
+				</dict>
+				<key>nainajnahO.SpektraMac.energy</key>
+				<dict>
+					<key>baselineAverage</key>
+					<real>257.947</real>
+					<key>baselineIntegrationDisplayName</key>
+					<string>Local Baseline</string>
+					<key>maxPercentRegression</key>
+					<real>25.0</real>
+					<key>maxPercentRelativeStandardDeviation</key>
+					<real>25.0</real>
+				</dict>
+			</dict>
+			<key>testCostOfASliderDrag()</key>
+			<dict>
+				<key>com.apple.dt.XCTMetric_CPU-nainajnahO.SpektraMac.cycles</key>
+				<dict>
+					<key>baselineAverage</key>
+					<real>1463455.323</real>
+					<key>baselineIntegrationDisplayName</key>
+					<string>Local Baseline</string>
+					<key>maxPercentRegression</key>
+					<real>15.0</real>
+					<key>maxPercentRelativeStandardDeviation</key>
+					<real>20.0</real>
+				</dict>
+				<key>com.apple.dt.XCTMetric_CPU-nainajnahO.SpektraMac.instructions_retired</key>
+				<dict>
+					<key>baselineAverage</key>
+					<real>2773747.651</real>
+					<key>baselineIntegrationDisplayName</key>
+					<string>Local Baseline</string>
+					<key>maxPercentRegression</key>
+					<real>20.0</real>
+					<key>maxPercentRelativeStandardDeviation</key>
+					<real>20.0</real>
+				</dict>
+				<key>com.apple.dt.XCTMetric_CPU-nainajnahO.SpektraMac.time</key>
+				<dict>
+					<key>baselineAverage</key>
+					<real>0.613</real>
+					<key>baselineIntegrationDisplayName</key>
+					<string>Local Baseline</string>
+					<key>maxPercentRegression</key>
+					<real>30.0</real>
+					<key>maxPercentRelativeStandardDeviation</key>
+					<real>20.0</real>
+				</dict>
+				<key>nainajnahO.SpektraMac.energy</key>
+				<dict>
+					<key>baselineAverage</key>
+					<real>832.393</real>
+					<key>baselineIntegrationDisplayName</key>
+					<string>Local Baseline</string>
+					<key>maxPercentRegression</key>
+					<real>25.0</real>
+					<key>maxPercentRelativeStandardDeviation</key>
+					<real>25.0</real>
+				</dict>
+				<key>nainajnahO.SpektraMac.gpuTime</key>
+				<dict>
+					<key>baselineAverage</key>
+					<real>0.077</real>
+					<key>baselineIntegrationDisplayName</key>
+					<string>Local Baseline</string>
+					<key>maxPercentRegression</key>
+					<real>30.0</real>
+					<key>maxPercentRelativeStandardDeviation</key>
+					<real>35.0</real>
+				</dict>
+			</dict>
+			<key>testCostOfASliderStep()</key>
+			<dict>
+				<key>com.apple.dt.XCTMetric_CPU-nainajnahO.SpektraMac.cycles</key>
+				<dict>
+					<key>baselineAverage</key>
+					<real>576299.27</real>
+					<key>baselineIntegrationDisplayName</key>
+					<string>Local Baseline</string>
+					<key>maxPercentRegression</key>
+					<real>15.0</real>
+					<key>maxPercentRelativeStandardDeviation</key>
+					<real>20.0</real>
+				</dict>
+				<key>com.apple.dt.XCTMetric_CPU-nainajnahO.SpektraMac.instructions_retired</key>
+				<dict>
+					<key>baselineAverage</key>
+					<real>1282472.93</real>
+					<key>baselineIntegrationDisplayName</key>
+					<string>Local Baseline</string>
+					<key>maxPercentRegression</key>
+					<real>10.0</real>
+					<key>maxPercentRelativeStandardDeviation</key>
+					<real>20.0</real>
+				</dict>
+				<key>com.apple.dt.XCTMetric_CPU-nainajnahO.SpektraMac.time</key>
+				<dict>
+					<key>baselineAverage</key>
+					<real>0.205</real>
+					<key>baselineIntegrationDisplayName</key>
+					<string>Local Baseline</string>
+					<key>maxPercentRegression</key>
+					<real>30.0</real>
+					<key>maxPercentRelativeStandardDeviation</key>
+					<real>20.0</real>
+				</dict>
+				<key>nainajnahO.SpektraMac.energy</key>
+				<dict>
+					<key>baselineAverage</key>
+					<real>399.264</real>
+					<key>baselineIntegrationDisplayName</key>
+					<string>Local Baseline</string>
+					<key>maxPercentRegression</key>
+					<real>25.0</real>
+					<key>maxPercentRelativeStandardDeviation</key>
+					<real>25.0</real>
+				</dict>
+				<key>nainajnahO.SpektraMac.gpuTime</key>
+				<dict>
+					<key>baselineAverage</key>
+					<real>0.031</real>
+					<key>baselineIntegrationDisplayName</key>
+					<string>Local Baseline</string>
+					<key>maxPercentRegression</key>
+					<real>30.0</real>
+					<key>maxPercentRelativeStandardDeviation</key>
+					<real>35.0</real>
+				</dict>
+			</dict>
+			<key>testCostOfCropMode()</key>
+			<dict>
+				<key>com.apple.dt.XCTMetric_CPU-nainajnahO.SpektraMac.cycles</key>
+				<dict>
+					<key>baselineAverage</key>
+					<real>1156101.522</real>
+					<key>baselineIntegrationDisplayName</key>
+					<string>Local Baseline</string>
+					<key>maxPercentRegression</key>
+					<real>15.0</real>
+					<key>maxPercentRelativeStandardDeviation</key>
+					<real>20.0</real>
+				</dict>
+				<key>com.apple.dt.XCTMetric_CPU-nainajnahO.SpektraMac.instructions_retired</key>
+				<dict>
+					<key>baselineAverage</key>
+					<real>2384533.405</real>
+					<key>baselineIntegrationDisplayName</key>
+					<string>Local Baseline</string>
+					<key>maxPercentRegression</key>
+					<real>10.0</real>
+					<key>maxPercentRelativeStandardDeviation</key>
+					<real>20.0</real>
+				</dict>
+				<key>com.apple.dt.XCTMetric_CPU-nainajnahO.SpektraMac.time</key>
+				<dict>
+					<key>baselineAverage</key>
+					<real>0.368</real>
+					<key>baselineIntegrationDisplayName</key>
+					<string>Local Baseline</string>
+					<key>maxPercentRegression</key>
+					<real>30.0</real>
+					<key>maxPercentRelativeStandardDeviation</key>
+					<real>20.0</real>
+				</dict>
+				<key>nainajnahO.SpektraMac.energy</key>
+				<dict>
+					<key>baselineAverage</key>
+					<real>837.238</real>
+					<key>baselineIntegrationDisplayName</key>
+					<string>Local Baseline</string>
+					<key>maxPercentRegression</key>
+					<real>25.0</real>
+					<key>maxPercentRelativeStandardDeviation</key>
+					<real>25.0</real>
+				</dict>
+			</dict>
+			<key>testCostOfOpeningAPhoto()</key>
+			<dict>
+				<key>com.apple.dt.XCTMetric_CPU-nainajnahO.SpektraMac.cycles</key>
+				<dict>
+					<key>baselineAverage</key>
+					<real>1134168.368</real>
+					<key>baselineIntegrationDisplayName</key>
+					<string>Local Baseline</string>
+					<key>maxPercentRegression</key>
+					<real>15.0</real>
+					<key>maxPercentRelativeStandardDeviation</key>
+					<real>20.0</real>
+				</dict>
+				<key>com.apple.dt.XCTMetric_CPU-nainajnahO.SpektraMac.instructions_retired</key>
+				<dict>
+					<key>baselineAverage</key>
+					<real>2010566.772</real>
+					<key>baselineIntegrationDisplayName</key>
+					<string>Local Baseline</string>
+					<key>maxPercentRegression</key>
+					<real>10.0</real>
+					<key>maxPercentRelativeStandardDeviation</key>
+					<real>20.0</real>
+				</dict>
+				<key>com.apple.dt.XCTMetric_CPU-nainajnahO.SpektraMac.time</key>
+				<dict>
+					<key>baselineAverage</key>
+					<real>0.364</real>
+					<key>baselineIntegrationDisplayName</key>
+					<string>Local Baseline</string>
+					<key>maxPercentRegression</key>
+					<real>30.0</real>
+					<key>maxPercentRelativeStandardDeviation</key>
+					<real>20.0</real>
+				</dict>
+				<key>nainajnahO.SpektraMac.energy</key>
+				<dict>
+					<key>baselineAverage</key>
+					<real>749.627</real>
+					<key>baselineIntegrationDisplayName</key>
+					<string>Local Baseline</string>
+					<key>maxPercentRegression</key>
+					<real>25.0</real>
+					<key>maxPercentRelativeStandardDeviation</key>
+					<real>25.0</real>
+				</dict>
+				<key>nainajnahO.SpektraMac.gpuTime</key>
+				<dict>
+					<key>baselineAverage</key>
+					<real>0.033</real>
+					<key>baselineIntegrationDisplayName</key>
+					<string>Local Baseline</string>
+					<key>maxPercentRegression</key>
+					<real>30.0</real>
+					<key>maxPercentRelativeStandardDeviation</key>
+					<real>35.0</real>
+				</dict>
+			</dict>
+			<key>testCostOfTheNextPhoto()</key>
+			<dict>
+				<key>com.apple.dt.XCTMetric_CPU-nainajnahO.SpektraMac.cycles</key>
+				<dict>
+					<key>baselineAverage</key>
+					<real>2121203.302</real>
+					<key>baselineIntegrationDisplayName</key>
+					<string>Local Baseline</string>
+					<key>maxPercentRegression</key>
+					<real>15.0</real>
+					<key>maxPercentRelativeStandardDeviation</key>
+					<real>20.0</real>
+				</dict>
+				<key>com.apple.dt.XCTMetric_CPU-nainajnahO.SpektraMac.instructions_retired</key>
+				<dict>
+					<key>baselineAverage</key>
+					<real>5087096.353</real>
+					<key>baselineIntegrationDisplayName</key>
+					<string>Local Baseline</string>
+					<key>maxPercentRegression</key>
+					<real>10.0</real>
+					<key>maxPercentRelativeStandardDeviation</key>
+					<real>20.0</real>
+				</dict>
+				<key>com.apple.dt.XCTMetric_CPU-nainajnahO.SpektraMac.time</key>
+				<dict>
+					<key>baselineAverage</key>
+					<real>0.705</real>
+					<key>baselineIntegrationDisplayName</key>
+					<string>Local Baseline</string>
+					<key>maxPercentRegression</key>
+					<real>30.0</real>
+					<key>maxPercentRelativeStandardDeviation</key>
+					<real>20.0</real>
+				</dict>
+				<key>nainajnahO.SpektraMac.energy</key>
+				<dict>
+					<key>baselineAverage</key>
+					<real>1610.81</real>
+					<key>baselineIntegrationDisplayName</key>
+					<string>Local Baseline</string>
+					<key>maxPercentRegression</key>
+					<real>25.0</real>
+					<key>maxPercentRelativeStandardDeviation</key>
+					<real>25.0</real>
+				</dict>
+				<key>nainajnahO.SpektraMac.gpuTime</key>
+				<dict>
+					<key>baselineAverage</key>
+					<real>0.037</real>
+					<key>baselineIntegrationDisplayName</key>
+					<string>Local Baseline</string>
+					<key>maxPercentRegression</key>
+					<real>30.0</real>
+					<key>maxPercentRelativeStandardDeviation</key>
+					<real>35.0</real>
+				</dict>
+			</dict>
+			<key>testCostOfUndo()</key>
+			<dict>
+				<key>com.apple.dt.XCTMetric_CPU-nainajnahO.SpektraMac.cycles</key>
+				<dict>
+					<key>baselineAverage</key>
+					<real>381877.509</real>
+					<key>baselineIntegrationDisplayName</key>
+					<string>Local Baseline</string>
+					<key>maxPercentRegression</key>
+					<real>15.0</real>
+					<key>maxPercentRelativeStandardDeviation</key>
+					<real>20.0</real>
+				</dict>
+				<key>com.apple.dt.XCTMetric_CPU-nainajnahO.SpektraMac.instructions_retired</key>
+				<dict>
+					<key>baselineAverage</key>
+					<real>942132.041</real>
+					<key>baselineIntegrationDisplayName</key>
+					<string>Local Baseline</string>
+					<key>maxPercentRegression</key>
+					<real>10.0</real>
+					<key>maxPercentRelativeStandardDeviation</key>
+					<real>20.0</real>
+				</dict>
+				<key>com.apple.dt.XCTMetric_CPU-nainajnahO.SpektraMac.time</key>
+				<dict>
+					<key>baselineAverage</key>
+					<real>0.131</real>
+					<key>baselineIntegrationDisplayName</key>
+					<string>Local Baseline</string>
+					<key>maxPercentRegression</key>
+					<real>30.0</real>
+					<key>maxPercentRelativeStandardDeviation</key>
+					<real>20.0</real>
+				</dict>
+				<key>nainajnahO.SpektraMac.energy</key>
+				<dict>
+					<key>baselineAverage</key>
+					<real>284.51</real>
+					<key>baselineIntegrationDisplayName</key>
+					<string>Local Baseline</string>
+					<key>maxPercentRegression</key>
+					<real>25.0</real>
+					<key>maxPercentRelativeStandardDeviation</key>
+					<real>25.0</real>
+				</dict>
+				<key>nainajnahO.SpektraMac.gpuTime</key>
+				<dict>
+					<key>baselineAverage</key>
+					<real>0.031</real>
+					<key>baselineIntegrationDisplayName</key>
+					<string>Local Baseline</string>
+					<key>maxPercentRegression</key>
+					<real>30.0</real>
+					<key>maxPercentRelativeStandardDeviation</key>
+					<real>35.0</real>
+				</dict>
+			</dict>
+		</dict>
+	</dict>
+</dict>
+</plist>
