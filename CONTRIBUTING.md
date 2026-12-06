@@ -67,12 +67,24 @@ that was cancelled or skipped, and on a target of the plan that ran no test, nam
 result bundle in the folder it names, and deletes the app the run built, so that copy doesn't show in Spotlight or
 Finder's Open With.
 
+Then it runs the plan's tests that the branch adds or changes again, until one fails: 20 times each in the Fast plan, 5
+in the Slow, whose UI tests take up to a minute each. So a test that fails one run in five doesn't merge on a lucky run.
+A test counts as changed when a line the branch changes since it left `origin/main` is in its function: the nearest
+`func` above the line. A change to a helper alone repeats no test.
+
+A run that hasn't finished within 20 minutes, or 40 for the Slow plan, build included, is stopped and fails: a run can
+hang before its first test starts, where the plans' time limits don't reach, as every run did while Automation Mode
+still asked for a password.
+
+The app it builds has a bundle id of its own, `nainajnahO.SpektraMac.Tests`, with its own settings and kept edits. So
+quitting the installed SpektraMac, by hand or to install a new build, leaves the copy the tests are running alone.
+
 It runs the plan in Release, where the engine's tests take about 30 seconds on an M1 Pro instead of six minutes. A test
 plan can't choose a build configuration, and Release isn't built for the tests' `@testable import`, so the script sets
-both. Without its checks, the Fast plan alone is:
+both, and the test copy's bundle id. Without its checks, the Fast plan alone is:
 
 ```sh
-xcodebuild test -project SpektraMac.xcodeproj -scheme SpektraMac -testPlan Fast -destination 'platform=macOS' -configuration Release ENABLE_TESTABILITY=YES
+xcodebuild test -project SpektraMac.xcodeproj -scheme SpektraMac -testPlan Fast -destination 'platform=macOS' -configuration Release ENABLE_TESTABILITY=YES SPEKTRA_BUNDLE_ID_SUFFIX=.Tests
 ```
 
 Product › Test in Xcode runs the Fast plan in Debug, as the scheme's Test action builds Debug, so there the engine's
@@ -84,9 +96,32 @@ swift test -c release -Xswiftc -enable-testing --package-path Engine
 ```
 
 Run on a commit that's on GitHub, with nothing uncommitted, the gate records its result there as the commit's
-`gate/fast` status, which main's rules require before a pull request merges: commit, push, then run it. If anything is
-uncommitted, or the repository changes while it runs, it says so and records no result. The Slow plan records none. Two
-runs at once, as agents in two worktrees make, take turns: they'd share the GPU and run two copies of the app.
+`gate/fast` status, which main's rules require before a pull request merges: commit, push, then run it. The Slow plan
+records `gate/slow` the same way. If anything is uncommitted, or the repository changes while it runs, it says so and
+records no result. Two runs at once, as agents in two worktrees make, take turns: they'd share the GPU and run two
+copies of the app.
+
+### The Slow plan at night
+
+[`tools/night.sh`](tools/night.sh) runs the Slow plan on the latest commit of each of the maintainer's open pull
+requests, one after another, so each gets its `gate/slow`: in one worktree, `.git/spektra-night`, checked out at each
+commit in turn, so the builds share one DerivedData folder. It leaves out a commit that
+already has one, and pull requests from anyone else, or from a fork: those would run code nobody has read, with nobody
+at the Mac. Started by launchd rather than from a terminal, it doesn't start if the Mac was used in the last 10 minutes,
+as launchd runs a job it missed while the Mac slept as soon as it wakes.
+
+[`tools/night.plist`](tools/night.plist) is a LaunchAgent that starts it at 3:00 each night, in the maintainer's
+session, which the UI tests need. To install it, from the main checkout:
+
+```sh
+sed "s|/path/to/SpektraMac|$PWD|g" tools/night.plist > ~/Library/LaunchAgents/nainajnahO.SpektraMac.night.plist
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/nainajnahO.SpektraMac.night.plist
+```
+
+The Mac has to be awake, logged in and unlocked at 3:00, with Automation Mode needing no password: for instance
+`sudo pmset repeat wakeorpoweron MTWRFSU 02:55:00`, and the screen not locking on wake. It writes what it does to
+`.git/spektra-night.log`. `launchctl kickstart gui/$(id -u)/nainajnahO.SpektraMac.night` starts it at once, and
+`launchctl bootout gui/$(id -u)/nainajnahO.SpektraMac.night` removes it.
 
 ### Test plans and tags
 
@@ -98,7 +133,7 @@ repetitions, sanitizers.
   than two minutes.
 - **Slow** gathers no code coverage either, and fails a test that runs longer than five minutes.
 
-Neither repeats a test, nor runs under a sanitizer.
+Neither repeats a test, nor runs under a sanitizer: the script repeats the tests a branch changes (above).
 
 Each Swift Testing test names its kind with a tag, declared in its target's `Tags.swift`:
 
