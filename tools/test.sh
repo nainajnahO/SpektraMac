@@ -264,7 +264,7 @@ done
 # copy has a bundle id of its own, so a crash of the installed app meanwhile doesn't count.
 crashes=$(find ~/Library/Logs/DiagnosticReports -maxdepth 1 -name 'SpektraMac*.ips' -newer "$logs/began" 2> /dev/null \
     | while read -r report; do
-        if head -1 "$report" | jq -e '.bundleID == "nainajnahO.SpektraMac.Tests"' > /dev/null 2>&1; then
+        if head -1 "$report" | jq -e '.bundleID == "nainajnahO.Tests.SpektraMac"' > /dev/null 2>&1; then
             echo "$report"
         fi
     done)

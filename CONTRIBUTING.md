@@ -247,7 +247,7 @@ folder of 300 photos, chosen in File › Open…. Each must open, or the app mus
 must be as they were after. To add one, add a test that writes it and calls `expectOpensOrSaysWhy`.
 
 `tools/test.sh` fails a run in which the tests' copy of the app crashed, even where a test missed it: it looks for a
-crash report of it (bundle id `nainajnahO.SpektraMac.Tests`) in `~/Library/Logs/DiagnosticReports` written since the
+crash report of it (bundle id `nainajnahO.Tests.SpektraMac`) in `~/Library/Logs/DiagnosticReports` written since the
 run began.
 
 ### What each action costs
