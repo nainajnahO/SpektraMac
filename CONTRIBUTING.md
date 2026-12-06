@@ -45,7 +45,7 @@ The tests run from five test plans of the shared SpektraMac scheme:
 - **Fast**, [`Fast.xctestplan`](Fast.xctestplan), for every pull request: the engine's tests, in `Engine/Tests/`, and
   the app's logic tests, in `AppTests/`, under Metal's validation. About a minute once built.
 - **Slow**, [`Slow.xctestplan`](Slow.xctestplan), for when you can leave the Mac alone: the UI tests, in `UITests/`.
-  About twelve and a half minutes, and they take over the screen.
+  About sixteen and a half minutes, and they take over the screen.
 - **Sanitizers**, [`Sanitizers.xctestplan`](Sanitizers.xctestplan), with the Slow plan: the engine's and the app's
   tests again, under Address and Undefined Behavior Sanitizer (see [Runtime checks](#runtime-checks)). About three
   minutes.
@@ -195,7 +195,7 @@ whether a control is greyed out, what a menu item says, how a Reset arrow looks 
 accessibility audit (`performAccessibilityAudit()`) of the main window with each settings tab showing, with the
 exposure off a mark, and of the Log window, in light and in dark mode. Any audit finding fails the test.
 
-They take over the screen for about twelve and a half minutes, so run them when you can leave the Mac alone. macOS lets
+They take over the screen for about sixteen and a half minutes, so run them when you can leave the Mac alone. macOS lets
 a test drive an app only in Automation Mode, and by default turning it on asks for an administrator's password each
 time. Once, in Terminal, run this and enter your password, and after that the tests run unattended:
 
@@ -285,6 +285,28 @@ the save test saves in its own folder, which it removes after.
 `tools/benchmark.sh` (Changing the simulation) stays for the engine. It times what these tests don't, run by hand in a
 few minutes: renders at the README's sizes, and saves of 50 and 100 MP photos, with and without a diffusion filter,
 with each save's peak memory in a process of its own.
+
+### Animations without a hitch
+
+The UI tests' Animations section, in the Slow plan, measures the app's late frames over its animations with
+`XCTHitchMetric`, five times each, against baselines kept and recorded with the cost tests' (What each action costs):
+
+- the strip gliding to the photo clicked once the pointer leaves it, a thumbnail further along each time, which must end
+  with that photo in the middle;
+- the thumbnails growing under the pointer and shrinking as it leaves, which must end as they were;
+- a settings group closing and opening, its Options opening and closing, and the Development row's times showing and
+  hiding;
+- in crop mode, Crop growing to say Done as the photo turns, the Drag picker going to Move Photo and back, and the
+  canvas going to the frame an edge was let go of.
+
+Xcode holds the frames' time late, at most twice its baseline; their number and their time per second say the same in
+other units. Not none: each of XCUITest's clicks and moves of the pointer makes a hitch or two of its own, 33–42 ms over
+three with nothing animating, and hitches come in whole frames, so the spread isn't held either. In six runs, the
+strip's glide averaged 22 to 35 ms; a 50 ms wait planted on the main thread during it took it to 80 ms, and failed. Crop
+mode is late by about a second over its four steps (#430), which its baseline holds where it is. When a test fails,
+record what it does in Instruments' Animation Hitches template to see which frames were late and why.
+
+The strip's glide as a photo opens, by View › Next Photo, has no test: #390's freeze in it would fail one.
 
 ### Runtime checks
 
