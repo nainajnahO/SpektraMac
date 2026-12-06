@@ -34,6 +34,10 @@ struct ContentView: View {
             // ``editor`` rather than in it: with one more modifier there, the type checker gave up
             // on it.
             .focusedSceneValue(\.showsThumbnails, model.photos.count > 1 ? $model.showsThumbnails : nil)
+            // Photos opened from Finder or the Dock reach the window as it is, with the keyboard
+            // where it was: sent to the app just launched, ← and → didn't step through them. SwiftUI
+            // used to open the window again for them, which put the keyboard on the photo (#429).
+            .onChange(of: model.photosOpened) { focus = .canvas }
     }
 
     @ViewBuilder private var editor: some View {
