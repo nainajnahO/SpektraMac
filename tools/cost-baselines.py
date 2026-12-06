@@ -16,17 +16,18 @@ from pathlib import Path
 # Each metric's most regression over its baseline, and most relative standard deviation over a test's five
 # iterations, in percent: Xcode fails the test past either. Above what each varied by between runs and between
 # iterations, and under what a second preview render at each step of a slider added (CONTRIBUTING.md, What each
-# action costs).
+# action costs). Xcode names the CPU metrics for the app's bundle id, which is the gate's copy's,
+# nainajnahO.SpektraMac.Tests: run from Xcode, the tests' app has none of these baselines (#432).
 LIMITS = {
-    "com.apple.dt.XCTMetric_CPU-nainajnahO.SpektraMac.instructions_retired": (10, 20),
-    "com.apple.dt.XCTMetric_CPU-nainajnahO.SpektraMac.cycles": (15, 20),
-    "com.apple.dt.XCTMetric_CPU-nainajnahO.SpektraMac.time": (30, 20),
+    "com.apple.dt.XCTMetric_CPU-nainajnahO.SpektraMac.Tests.instructions_retired": (10, 20),
+    "com.apple.dt.XCTMetric_CPU-nainajnahO.SpektraMac.Tests.cycles": (15, 20),
+    "com.apple.dt.XCTMetric_CPU-nainajnahO.SpektraMac.Tests.time": (30, 20),
     "nainajnahO.SpektraMac.energy": (25, 25),
     "nainajnahO.SpektraMac.gpuTime": (30, 35),
 }
 # A drag renders a preview each time the last one is done while the pointer moves, so how many depends on timing:
 # its instructions read up to 11 % over its baseline in five runs, where the step's held within 1 %.
-LIMITS_OF_A_DRAG = {"com.apple.dt.XCTMetric_CPU-nainajnahO.SpektraMac.instructions_retired": (20, 20)}
+LIMITS_OF_A_DRAG = {"com.apple.dt.XCTMetric_CPU-nainajnahO.SpektraMac.Tests.instructions_retired": (20, 20)}
 # Under 10 ms, an action's GPU time isn't a render: there's nothing to hold, and its spread is most of it.
 LEAST_GPU_TIME = 0.01
 TARGET = "5E0000000000000000000065"  # SpektraMacUITests
