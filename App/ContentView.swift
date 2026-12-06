@@ -37,7 +37,11 @@ struct ContentView: View {
             // Photos opened from Finder or the Dock reach the window as it is, with the keyboard
             // where it was: sent to the app just launched, ← and → didn't step through them. SwiftUI
             // used to open the window again for them, which put the keyboard on the photo (#429).
-            .onChange(of: model.photosOpened) { focus = .canvas }
+            // Not in crop mode, where View › Sort By, which counts too, would drop a ratio or an
+            // angle being typed: photos opened end crop mode, which puts the keyboard on the photo.
+            .onChange(of: model.photosOpened) {
+                if !model.isCropping { focus = .canvas }
+            }
     }
 
     @ViewBuilder private var editor: some View {
