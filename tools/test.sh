@@ -3,8 +3,8 @@
 #
 # Runs one of the SpektraMac scheme's test plans, which hold each run's settings (CONTRIBUTING.md, Test
 # plans): Fast, the engine's tests and the app's logic tests, or with --slow, Slow, the UI tests, which
-# take over the screen for about twelve and a half minutes. Fails when a test fails, when a test or one of its arguments
-# was cancelled or skipped, or when a target of the plan ran no test: Xcode calls a run passed with tests
+# take over the screen for about sixteen and a half minutes. Fails when a test fails, when a test or one of its
+# arguments was cancelled or skipped, or when a target of the plan ran no test: Xcode calls a run passed with tests
 # skipped, as the parity tests are without their reference data, and says TEST SUCCEEDED when a filter
 # matches nothing. Prints what failed and what didn't run; the full log and the result bundle stay in the
 # folder it names.

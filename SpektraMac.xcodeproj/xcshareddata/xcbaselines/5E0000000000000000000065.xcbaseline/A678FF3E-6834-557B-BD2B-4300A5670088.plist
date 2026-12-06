@@ -390,6 +390,62 @@
 					<real>35.0</real>
 				</dict>
 			</dict>
+			<key>testHitchesOfCropping()</key>
+			<dict>
+				<key>com.apple.dt.XCTMetric_Hitch-SpektraMac.total.duration</key>
+				<dict>
+					<key>baselineAverage</key>
+					<real>1.102</real>
+					<key>baselineIntegrationDisplayName</key>
+					<string>Local Baseline</string>
+					<key>maxPercentRegression</key>
+					<real>100.0</real>
+					<key>maxPercentRelativeStandardDeviation</key>
+					<real>100.0</real>
+				</dict>
+			</dict>
+			<key>testHitchesOfTheSettingsOpening()</key>
+			<dict>
+				<key>com.apple.dt.XCTMetric_Hitch-SpektraMac.total.duration</key>
+				<dict>
+					<key>baselineAverage</key>
+					<real>0.167</real>
+					<key>baselineIntegrationDisplayName</key>
+					<string>Local Baseline</string>
+					<key>maxPercentRegression</key>
+					<real>100.0</real>
+					<key>maxPercentRelativeStandardDeviation</key>
+					<real>100.0</real>
+				</dict>
+			</dict>
+			<key>testHitchesOfTheStripsGlide()</key>
+			<dict>
+				<key>com.apple.dt.XCTMetric_Hitch-SpektraMac.total.duration</key>
+				<dict>
+					<key>baselineAverage</key>
+					<real>0.032</real>
+					<key>baselineIntegrationDisplayName</key>
+					<string>Local Baseline</string>
+					<key>maxPercentRegression</key>
+					<real>100.0</real>
+					<key>maxPercentRelativeStandardDeviation</key>
+					<real>100.0</real>
+				</dict>
+			</dict>
+			<key>testHitchesOfTheThumbnailsGrowing()</key>
+			<dict>
+				<key>com.apple.dt.XCTMetric_Hitch-SpektraMac.total.duration</key>
+				<dict>
+					<key>baselineAverage</key>
+					<real>0.038</real>
+					<key>baselineIntegrationDisplayName</key>
+					<string>Local Baseline</string>
+					<key>maxPercentRegression</key>
+					<real>100.0</real>
+					<key>maxPercentRelativeStandardDeviation</key>
+					<real>100.0</real>
+				</dict>
+			</dict>
 			<key>testTimeOfASliderStep()</key>
 			<dict>
 				<key>com.apple.dt.XCTMetric_Clock.time.monotonic</key>
