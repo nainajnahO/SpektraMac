@@ -20,9 +20,11 @@
 # can't choose a build configuration, and Release isn't built for the tests' @testable imports, so both are
 # set here. The scheme's Test action stays on Debug, so that Product › Test builds in Xcode.
 #
-# The app it builds has a bundle id of its own, nainajnahO.SpektraMac.Tests, so that quitting the installed
+# The app it builds has a bundle id of its own, nainajnahO.Tests.SpektraMac, so that quitting the installed
 # app, by hand or to install a new build, doesn't quit the copy the tests run (#401), and the copy's
-# settings and kept edits stay in a container of their own.
+# settings and kept edits stay in a container of their own. It ends in SpektraMac, as XCTHitchMetric
+# names itself for the id's last part and measures only a process of that name: as nainajnahO.SpektraMac.Tests,
+# the hitch tests read no late frame at all, and passed whatever the app did (#409).
 #
 # golden/ isn't in the repository, so a worktree has none: unless SPEKTRA_GOLDEN is set, the parity
 # tests read the main checkout's.
@@ -92,7 +94,7 @@ run() {
     shift 2
     xcodebuild_passed=true
     timeout -s INT -k 60 "$limit" xcodebuild "$action" -project "$repo/SpektraMac.xcodeproj" -scheme SpektraMac -testPlan "$plan" \
-        -destination 'platform=macOS' -configuration Release ENABLE_TESTABILITY=YES SPEKTRA_BUNDLE_ID_SUFFIX=.Tests \
+        -destination 'platform=macOS' -configuration Release ENABLE_TESTABILITY=YES SPEKTRA_BUNDLE_ID_GROUP=.Tests \
         -resultBundlePath "$logs/$name.xcresult" "$@" > "$logs/$name.log" 2>&1 9>&- || code=$?
     if (( code == 124 )); then
         echo "xcodebuild didn't finish within $((limit / 60)) minutes: stopped it"

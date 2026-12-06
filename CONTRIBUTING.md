@@ -83,15 +83,16 @@ A run that hasn't finished within 20 minutes, or 40 for the Slow plan, build inc
 hang before its first test starts, where the plans' time limits don't reach, as every run did while Automation Mode
 still asked for a password.
 
-The app it builds has a bundle id of its own, `nainajnahO.SpektraMac.Tests`, with its own settings and kept edits. So
-quitting the installed SpektraMac, by hand or to install a new build, leaves the copy the tests are running alone.
+The app it builds has a bundle id of its own, `nainajnahO.Tests.SpektraMac`, with its own settings and kept edits. So
+quitting the installed SpektraMac, by hand or to install a new build, leaves the copy the tests are running alone. The id
+ends in `SpektraMac` because `XCTHitchMetric` measures only a process named as the id's last part.
 
 It runs the plan in Release, where the engine's tests take about 30 seconds on an M1 Pro instead of six minutes. A test
 plan can't choose a build configuration, and Release isn't built for the tests' `@testable import`, so the script sets
 both, and the test copy's bundle id. Without its checks, the Fast plan alone is:
 
 ```sh
-xcodebuild test -project SpektraMac.xcodeproj -scheme SpektraMac -testPlan Fast -destination 'platform=macOS' -configuration Release ENABLE_TESTABILITY=YES SPEKTRA_BUNDLE_ID_SUFFIX=.Tests
+xcodebuild test -project SpektraMac.xcodeproj -scheme SpektraMac -testPlan Fast -destination 'platform=macOS' -configuration Release ENABLE_TESTABILITY=YES SPEKTRA_BUNDLE_ID_GROUP=.Tests
 ```
 
 Product › Test in Xcode runs the Fast plan in Debug, as the scheme's Test action builds Debug, so there the engine's

@@ -19,17 +19,17 @@ from pathlib import Path
 # iterations, in percent: Xcode fails the test past either. Above what each varied by between runs and between
 # iterations, and under what a second preview render at each step of a slider added (CONTRIBUTING.md, What each
 # action costs). Xcode names the CPU and memory metrics for the app's bundle id, which is the gate's copy's,
-# nainajnahO.SpektraMac.Tests: run from Xcode, the tests' app has none of these baselines (#432).
+# nainajnahO.Tests.SpektraMac: run from Xcode, the tests' app has none of these baselines (#432).
 LIMITS = {
-    "com.apple.dt.XCTMetric_CPU-nainajnahO.SpektraMac.Tests.instructions_retired": (10, 20),
-    "com.apple.dt.XCTMetric_CPU-nainajnahO.SpektraMac.Tests.cycles": (15, 20),
-    "com.apple.dt.XCTMetric_CPU-nainajnahO.SpektraMac.Tests.time": (30, 20),
+    "com.apple.dt.XCTMetric_CPU-nainajnahO.Tests.SpektraMac.instructions_retired": (10, 20),
+    "com.apple.dt.XCTMetric_CPU-nainajnahO.Tests.SpektraMac.cycles": (15, 20),
+    "com.apple.dt.XCTMetric_CPU-nainajnahO.Tests.SpektraMac.time": (30, 20),
     "nainajnahO.SpektraMac.energy": (25, 25),
     "nainajnahO.SpektraMac.gpuTime": (30, 35),
 }
 # A drag renders a preview each time the last one is done while the pointer moves, so how many depends on timing:
 # its instructions read up to 11 % over its baseline in five runs, where the step's held within 1 %.
-LIMITS_OF_A_DRAG = {"com.apple.dt.XCTMetric_CPU-nainajnahO.SpektraMac.Tests.instructions_retired": (20, 20)}
+LIMITS_OF_A_DRAG = {"com.apple.dt.XCTMetric_CPU-nainajnahO.Tests.SpektraMac.instructions_retired": (20, 20)}
 # The timing tests' metrics, above what each varied by in four runs, between runs and between a test's iterations
 # (CONTRIBUTING.md, How long each action takes). The app's intervals vary most: a step's preview by up to 25 %
 # between runs and 18 % within one, and opening a photo by 22 % and 35 %, with one slow iteration.
@@ -39,8 +39,8 @@ LIMITS.update({
     "com.apple.dt.XCTMetric_OSSignpost-Preview.duration": (40, 30),
     "com.apple.dt.XCTMetric_OSSignpost-Save.duration": (20, 25),
     "com.apple.dt.XCTMetric_Clock.time.monotonic": (15, 15),
-    "com.apple.dt.XCTMetric_Memory-nainajnahO.SpektraMac.Tests.physical_peak": (10, 10),
-    "com.apple.dt.XCTMetric_Memory-nainajnahO.SpektraMac.Tests.physical_absolute": (10, 10),
+    "com.apple.dt.XCTMetric_Memory-nainajnahO.Tests.SpektraMac.physical_peak": (10, 10),
+    "com.apple.dt.XCTMetric_Memory-nainajnahO.Tests.SpektraMac.physical_absolute": (10, 10),
 })
 # The hitch tests' time the app's frames were late by, over an animation and the test's clicks around it. Each of
 # XCUITest's clicks and moves of the pointer makes a hitch or two of its own, and they come in whole frames of 8 ms:
@@ -49,7 +49,7 @@ LIMITS.update({
 LIMITS["com.apple.dt.XCTMetric_Hitch-SpektraMac.total.duration"] = (100, 100)
 # How much more memory the app holds after an action than before it: next to nothing after a step of a slider,
 # where a percentage of it is noise, and what the memory after the action, held above, says too.
-UNHELD = {"com.apple.dt.XCTMetric_Memory-nainajnahO.SpektraMac.Tests.physical"}
+UNHELD = {"com.apple.dt.XCTMetric_Memory-nainajnahO.Tests.SpektraMac.physical"}
 # The hitches' number and their time per second of the test: their time, held above, in other units.
 UNHELD |= {"com.apple.dt.XCTMetric_Hitch-SpektraMac.number", "com.apple.dt.XCTMetric_Hitch-SpektraMac.time.ratio"}
 # Saving's clock time is mostly the Save panel closing, which XCUITest took from 2 to 8 s over: not the app's.

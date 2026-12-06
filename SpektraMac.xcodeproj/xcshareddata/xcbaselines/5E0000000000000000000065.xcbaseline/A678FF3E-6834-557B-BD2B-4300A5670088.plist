@@ -8,7 +8,7 @@
 		<dict>
 			<key>testCostOfASettingsTab()</key>
 			<dict>
-				<key>com.apple.dt.XCTMetric_CPU-nainajnahO.SpektraMac.Tests.cycles</key>
+				<key>com.apple.dt.XCTMetric_CPU-nainajnahO.Tests.SpektraMac.cycles</key>
 				<dict>
 					<key>baselineAverage</key>
 					<real>336492.707</real>
@@ -19,7 +19,7 @@
 					<key>maxPercentRelativeStandardDeviation</key>
 					<real>20.0</real>
 				</dict>
-				<key>com.apple.dt.XCTMetric_CPU-nainajnahO.SpektraMac.Tests.instructions_retired</key>
+				<key>com.apple.dt.XCTMetric_CPU-nainajnahO.Tests.SpektraMac.instructions_retired</key>
 				<dict>
 					<key>baselineAverage</key>
 					<real>801758.1</real>
@@ -30,7 +30,7 @@
 					<key>maxPercentRelativeStandardDeviation</key>
 					<real>20.0</real>
 				</dict>
-				<key>com.apple.dt.XCTMetric_CPU-nainajnahO.SpektraMac.Tests.time</key>
+				<key>com.apple.dt.XCTMetric_CPU-nainajnahO.Tests.SpektraMac.time</key>
 				<dict>
 					<key>baselineAverage</key>
 					<real>0.11</real>
@@ -55,7 +55,7 @@
 			</dict>
 			<key>testCostOfASliderDrag()</key>
 			<dict>
-				<key>com.apple.dt.XCTMetric_CPU-nainajnahO.SpektraMac.Tests.cycles</key>
+				<key>com.apple.dt.XCTMetric_CPU-nainajnahO.Tests.SpektraMac.cycles</key>
 				<dict>
 					<key>baselineAverage</key>
 					<real>1463455.323</real>
@@ -66,7 +66,7 @@
 					<key>maxPercentRelativeStandardDeviation</key>
 					<real>20.0</real>
 				</dict>
-				<key>com.apple.dt.XCTMetric_CPU-nainajnahO.SpektraMac.Tests.instructions_retired</key>
+				<key>com.apple.dt.XCTMetric_CPU-nainajnahO.Tests.SpektraMac.instructions_retired</key>
 				<dict>
 					<key>baselineAverage</key>
 					<real>2773747.651</real>
@@ -77,7 +77,7 @@
 					<key>maxPercentRelativeStandardDeviation</key>
 					<real>20.0</real>
 				</dict>
-				<key>com.apple.dt.XCTMetric_CPU-nainajnahO.SpektraMac.Tests.time</key>
+				<key>com.apple.dt.XCTMetric_CPU-nainajnahO.Tests.SpektraMac.time</key>
 				<dict>
 					<key>baselineAverage</key>
 					<real>0.613</real>
@@ -113,7 +113,7 @@
 			</dict>
 			<key>testCostOfASliderStep()</key>
 			<dict>
-				<key>com.apple.dt.XCTMetric_CPU-nainajnahO.SpektraMac.Tests.cycles</key>
+				<key>com.apple.dt.XCTMetric_CPU-nainajnahO.Tests.SpektraMac.cycles</key>
 				<dict>
 					<key>baselineAverage</key>
 					<real>576299.27</real>
@@ -124,7 +124,7 @@
 					<key>maxPercentRelativeStandardDeviation</key>
 					<real>20.0</real>
 				</dict>
-				<key>com.apple.dt.XCTMetric_CPU-nainajnahO.SpektraMac.Tests.instructions_retired</key>
+				<key>com.apple.dt.XCTMetric_CPU-nainajnahO.Tests.SpektraMac.instructions_retired</key>
 				<dict>
 					<key>baselineAverage</key>
 					<real>1282472.93</real>
@@ -135,7 +135,7 @@
 					<key>maxPercentRelativeStandardDeviation</key>
 					<real>20.0</real>
 				</dict>
-				<key>com.apple.dt.XCTMetric_CPU-nainajnahO.SpektraMac.Tests.time</key>
+				<key>com.apple.dt.XCTMetric_CPU-nainajnahO.Tests.SpektraMac.time</key>
 				<dict>
 					<key>baselineAverage</key>
 					<real>0.205</real>
@@ -171,7 +171,7 @@
 			</dict>
 			<key>testCostOfCropMode()</key>
 			<dict>
-				<key>com.apple.dt.XCTMetric_CPU-nainajnahO.SpektraMac.Tests.cycles</key>
+				<key>com.apple.dt.XCTMetric_CPU-nainajnahO.Tests.SpektraMac.cycles</key>
 				<dict>
 					<key>baselineAverage</key>
 					<real>1156101.522</real>
@@ -182,7 +182,7 @@
 					<key>maxPercentRelativeStandardDeviation</key>
 					<real>20.0</real>
 				</dict>
-				<key>com.apple.dt.XCTMetric_CPU-nainajnahO.SpektraMac.Tests.instructions_retired</key>
+				<key>com.apple.dt.XCTMetric_CPU-nainajnahO.Tests.SpektraMac.instructions_retired</key>
 				<dict>
 					<key>baselineAverage</key>
 					<real>2384533.405</real>
@@ -193,7 +193,7 @@
 					<key>maxPercentRelativeStandardDeviation</key>
 					<real>20.0</real>
 				</dict>
-				<key>com.apple.dt.XCTMetric_CPU-nainajnahO.SpektraMac.Tests.time</key>
+				<key>com.apple.dt.XCTMetric_CPU-nainajnahO.Tests.SpektraMac.time</key>
 				<dict>
 					<key>baselineAverage</key>
 					<real>0.368</real>
@@ -218,7 +218,7 @@
 			</dict>
 			<key>testCostOfOpeningAPhoto()</key>
 			<dict>
-				<key>com.apple.dt.XCTMetric_CPU-nainajnahO.SpektraMac.Tests.cycles</key>
+				<key>com.apple.dt.XCTMetric_CPU-nainajnahO.Tests.SpektraMac.cycles</key>
 				<dict>
 					<key>baselineAverage</key>
 					<real>786559.723</real>
@@ -229,7 +229,7 @@
 					<key>maxPercentRelativeStandardDeviation</key>
 					<real>20.0</real>
 				</dict>
-				<key>com.apple.dt.XCTMetric_CPU-nainajnahO.SpektraMac.Tests.instructions_retired</key>
+				<key>com.apple.dt.XCTMetric_CPU-nainajnahO.Tests.SpektraMac.instructions_retired</key>
 				<dict>
 					<key>baselineAverage</key>
 					<real>1512417.571</real>
@@ -240,7 +240,7 @@
 					<key>maxPercentRelativeStandardDeviation</key>
 					<real>20.0</real>
 				</dict>
-				<key>com.apple.dt.XCTMetric_CPU-nainajnahO.SpektraMac.Tests.time</key>
+				<key>com.apple.dt.XCTMetric_CPU-nainajnahO.Tests.SpektraMac.time</key>
 				<dict>
 					<key>baselineAverage</key>
 					<real>0.275</real>
@@ -276,7 +276,7 @@
 			</dict>
 			<key>testCostOfTheNextPhoto()</key>
 			<dict>
-				<key>com.apple.dt.XCTMetric_CPU-nainajnahO.SpektraMac.Tests.cycles</key>
+				<key>com.apple.dt.XCTMetric_CPU-nainajnahO.Tests.SpektraMac.cycles</key>
 				<dict>
 					<key>baselineAverage</key>
 					<real>2121203.302</real>
@@ -287,7 +287,7 @@
 					<key>maxPercentRelativeStandardDeviation</key>
 					<real>20.0</real>
 				</dict>
-				<key>com.apple.dt.XCTMetric_CPU-nainajnahO.SpektraMac.Tests.instructions_retired</key>
+				<key>com.apple.dt.XCTMetric_CPU-nainajnahO.Tests.SpektraMac.instructions_retired</key>
 				<dict>
 					<key>baselineAverage</key>
 					<real>5087096.353</real>
@@ -298,7 +298,7 @@
 					<key>maxPercentRelativeStandardDeviation</key>
 					<real>20.0</real>
 				</dict>
-				<key>com.apple.dt.XCTMetric_CPU-nainajnahO.SpektraMac.Tests.time</key>
+				<key>com.apple.dt.XCTMetric_CPU-nainajnahO.Tests.SpektraMac.time</key>
 				<dict>
 					<key>baselineAverage</key>
 					<real>0.705</real>
@@ -334,7 +334,7 @@
 			</dict>
 			<key>testCostOfUndo()</key>
 			<dict>
-				<key>com.apple.dt.XCTMetric_CPU-nainajnahO.SpektraMac.Tests.cycles</key>
+				<key>com.apple.dt.XCTMetric_CPU-nainajnahO.Tests.SpektraMac.cycles</key>
 				<dict>
 					<key>baselineAverage</key>
 					<real>381877.509</real>
@@ -345,7 +345,7 @@
 					<key>maxPercentRelativeStandardDeviation</key>
 					<real>20.0</real>
 				</dict>
-				<key>com.apple.dt.XCTMetric_CPU-nainajnahO.SpektraMac.Tests.instructions_retired</key>
+				<key>com.apple.dt.XCTMetric_CPU-nainajnahO.Tests.SpektraMac.instructions_retired</key>
 				<dict>
 					<key>baselineAverage</key>
 					<real>942132.041</real>
@@ -356,7 +356,7 @@
 					<key>maxPercentRelativeStandardDeviation</key>
 					<real>20.0</real>
 				</dict>
-				<key>com.apple.dt.XCTMetric_CPU-nainajnahO.SpektraMac.Tests.time</key>
+				<key>com.apple.dt.XCTMetric_CPU-nainajnahO.Tests.SpektraMac.time</key>
 				<dict>
 					<key>baselineAverage</key>
 					<real>0.131</real>
@@ -459,7 +459,7 @@
 					<key>maxPercentRelativeStandardDeviation</key>
 					<real>15.0</real>
 				</dict>
-				<key>com.apple.dt.XCTMetric_Memory-nainajnahO.SpektraMac.Tests.physical_absolute</key>
+				<key>com.apple.dt.XCTMetric_Memory-nainajnahO.Tests.SpektraMac.physical_absolute</key>
 				<dict>
 					<key>baselineAverage</key>
 					<real>455676.357</real>
@@ -470,7 +470,7 @@
 					<key>maxPercentRelativeStandardDeviation</key>
 					<real>10.0</real>
 				</dict>
-				<key>com.apple.dt.XCTMetric_Memory-nainajnahO.SpektraMac.Tests.physical_peak</key>
+				<key>com.apple.dt.XCTMetric_Memory-nainajnahO.Tests.SpektraMac.physical_peak</key>
 				<dict>
 					<key>baselineAverage</key>
 					<real>524813.56</real>
@@ -520,7 +520,7 @@
 					<key>maxPercentRelativeStandardDeviation</key>
 					<real>15.0</real>
 				</dict>
-				<key>com.apple.dt.XCTMetric_Memory-nainajnahO.SpektraMac.Tests.physical_absolute</key>
+				<key>com.apple.dt.XCTMetric_Memory-nainajnahO.Tests.SpektraMac.physical_absolute</key>
 				<dict>
 					<key>baselineAverage</key>
 					<real>2065214.754</real>
@@ -531,7 +531,7 @@
 					<key>maxPercentRelativeStandardDeviation</key>
 					<real>10.0</real>
 				</dict>
-				<key>com.apple.dt.XCTMetric_Memory-nainajnahO.SpektraMac.Tests.physical_peak</key>
+				<key>com.apple.dt.XCTMetric_Memory-nainajnahO.Tests.SpektraMac.physical_peak</key>
 				<dict>
 					<key>baselineAverage</key>
 					<real>2113357.456</real>
@@ -556,7 +556,7 @@
 			</dict>
 			<key>testTimeOfSaving()</key>
 			<dict>
-				<key>com.apple.dt.XCTMetric_Memory-nainajnahO.SpektraMac.Tests.physical_absolute</key>
+				<key>com.apple.dt.XCTMetric_Memory-nainajnahO.Tests.SpektraMac.physical_absolute</key>
 				<dict>
 					<key>baselineAverage</key>
 					<real>5024217.304</real>
@@ -567,7 +567,7 @@
 					<key>maxPercentRelativeStandardDeviation</key>
 					<real>10.0</real>
 				</dict>
-				<key>com.apple.dt.XCTMetric_Memory-nainajnahO.SpektraMac.Tests.physical_peak</key>
+				<key>com.apple.dt.XCTMetric_Memory-nainajnahO.Tests.SpektraMac.physical_peak</key>
 				<dict>
 					<key>baselineAverage</key>
 					<real>5096742.79</real>
@@ -603,7 +603,7 @@
 					<key>maxPercentRelativeStandardDeviation</key>
 					<real>15.0</real>
 				</dict>
-				<key>com.apple.dt.XCTMetric_Memory-nainajnahO.SpektraMac.Tests.physical_absolute</key>
+				<key>com.apple.dt.XCTMetric_Memory-nainajnahO.Tests.SpektraMac.physical_absolute</key>
 				<dict>
 					<key>baselineAverage</key>
 					<real>2081467.744</real>
@@ -614,7 +614,7 @@
 					<key>maxPercentRelativeStandardDeviation</key>
 					<real>10.0</real>
 				</dict>
-				<key>com.apple.dt.XCTMetric_Memory-nainajnahO.SpektraMac.Tests.physical_peak</key>
+				<key>com.apple.dt.XCTMetric_Memory-nainajnahO.Tests.SpektraMac.physical_peak</key>
 				<dict>
 					<key>baselineAverage</key>
 					<real>2131042.408</real>
