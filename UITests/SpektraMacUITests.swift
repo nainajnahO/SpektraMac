@@ -183,6 +183,151 @@ final class SpektraMacUITests: XCTestCase {
         XCTAssert(bubble.waitForNonExistence(timeout: 5), "the bubble with the pointer on the frames")
     }
 
+    // MARK: Animations
+
+    /// Once the pointer leaves the strip, it glides to the photo clicked, a thumbnail further along
+    /// each time, and ends with it in the middle (#409). No photo opens during the glide, so #390's
+    /// freeze isn't in it.
+    @MainActor func testHitchesOfTheStripsGlide() throws {
+        try launch(photos: 30)
+        defer { quit() }
+        waitForRender()
+        let window = app.windows["main"]
+        let strip = window.sliders["Photos"]
+        let inView = window.toolbars.scrollViews.firstMatch
+        XCTAssert(strip.waitForExistence(timeout: 10), "the strip with 30 photos")
+        // The thumbnails are 36 points wide and 4 apart: the nth's middle is this far along the strip.
+        let middle = { (n: Int) in CGFloat(18 + (n - 1) * 40) }
+        // Two along from the photo in the middle each time: in view, where three may be past the
+        // strip's end, on Crop.
+        let clicked = { 4 + 2 * self.step }
+        measureHitches(prepare: {
+            let thumbnail = strip.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: middle(clicked()), dy: 18))
+            thumbnail.hover()
+            Thread.sleep(forTimeInterval: 1)
+            thumbnail.click()
+            XCTAssertNotNil(value(of: strip) { $0 == Double(clicked()) },
+                            "photo \(clicked()) open, at \(strip.value ?? "none")")
+            Thread.sleep(forTimeInterval: 1)
+        }, {
+            window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)).hover()
+            Thread.sleep(forTimeInterval: 1.5)
+        }, then: {
+            XCTAssertEqual(strip.frame.minX + middle(clicked()), inView.frame.midX, accuracy: 1,
+                           "photo \(clicked()) in the middle")
+        })
+    }
+
+    /// The thumbnails grow as the pointer comes onto the strip and shrink as it leaves, and end as
+    /// they were (#409).
+    @MainActor func testHitchesOfTheThumbnailsGrowing() throws {
+        try launch(photos: 3)
+        defer { quit() }
+        waitForRender()
+        let window = app.windows["main"]
+        let strip = window.sliders["Photos"]
+        XCTAssert(strip.waitForExistence(timeout: 10), "the strip with three photos")
+        // Under the strip, as high again as it is: the top of the canvas, and the foot of the
+        // thumbnail under the pointer, grown.
+        let underTheStrip = strip.frame.offsetBy(dx: 0, dy: strip.frame.height)
+        let on = strip.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let off = window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
+        off.hover()
+        Thread.sleep(forTimeInterval: 1)
+        let alone = try pixels(of: window, in: underTheStrip)
+        on.hover()
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertNotEqual(try pixels(of: window, in: underTheStrip), alone, "the thumbnails grown under the pointer")
+        off.hover()
+        Thread.sleep(forTimeInterval: 1)
+        // Ends with the pointer off the strip: left on it, the next test's photos open under it, and
+        // the window's title names the thumbnail there rather than the photo open.
+        measureHitches {
+            on.hover()
+            Thread.sleep(forTimeInterval: 1)
+            off.hover()
+            Thread.sleep(forTimeInterval: 1)
+        } then: {
+            XCTAssertEqual(try? pixels(of: window, in: underTheStrip), alone,
+                           "the thumbnails as they were once the pointer has left")
+        }
+    }
+
+    /// A settings group closes and opens, its Options open and close, and the Development row's
+    /// times show and hide, each ending as clicked (#409).
+    @MainActor func testHitchesOfTheSettingsOpening() throws {
+        try launch()
+        defer { quit() }
+        waitForRender()
+        showTab(.film)
+        choose(film: "Kodak Double-X Negative Film 5222")
+        let halation = panel.disclosureTriangles["Halation"], options = panel.disclosureTriangles["Halation options"]
+        let development = panel.buttons["Development"], times = panel.radioGroups["Development"]
+        XCTAssert(halation.waitForExistence(timeout: 5), "Halation's header")
+        XCTAssert(options.exists, "Halation's Options, the group open")
+        XCTAssert(development.exists, "Development on Double-X")
+        measureHitches {
+            for element in [halation, halation, options, options, development, development] {
+                element.click()
+                Thread.sleep(forTimeInterval: 0.6)
+            }
+        } then: {
+            XCTAssert(options.exists, "Halation open again")
+            XCTAssertFalse(panel.sliders["Scatter size"].exists, "Halation's options closed again")
+            XCTAssertFalse(times.exists, "the development times hidden again")
+        }
+    }
+
+    /// In crop mode, Crop grows to say Done as the photo turns, the Drag picker goes to Move Photo,
+    /// an edge let go of there brings the canvas to the new frame, and the picker goes back (#409).
+    @MainActor func testHitchesOfCropping() throws {
+        try launch()
+        defer { quit() }
+        waitForRender()
+        let window = app.windows["main"]
+        // The Drag picker's segments are tabs, and Crop is a checkbox named Done once the crop changes.
+        let rotateLeft = window.buttons["Rotate Left"], movePhoto = window.tabs["Move Photo"]
+        let moveFrame = window.tabs["Move Frame"], top = window.sliders["Top edge"]
+        measureHitches(prepare: {
+            app.typeKey("k", modifierFlags: .command)
+            XCTAssert(rotateLeft.waitForExistence(timeout: 10), "crop mode")
+            Thread.sleep(forTimeInterval: 1)
+        }, {
+            rotateLeft.click()
+            Thread.sleep(forTimeInterval: 0.8)
+            movePhoto.click()
+            Thread.sleep(forTimeInterval: 0.6)
+            let edge = top.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            edge.click(forDuration: 0.2, thenDragTo: edge.withOffset(CGVector(dx: 0, dy: 60)))
+            Thread.sleep(forTimeInterval: 0.8)
+            moveFrame.click()
+            Thread.sleep(forTimeInterval: 0.6)
+        }, then: {
+            XCTAssert(window.checkBoxes["Done"].exists, "Crop says Done")
+            XCTAssertNotNil(value(of: moveFrame) { $0 == 1 }, "Move Frame chosen again")
+            window.buttons["Cancel"].click()
+            XCTAssert(rotateLeft.waitForNonExistence(timeout: 10), "out of crop mode")
+        })
+    }
+
+    /// Measures the app's hitches while `action` runs, five times, against Xcode's baselines for this
+    /// Mac (#409). `prepare` runs before each, unmeasured, and `check` after. Xcode holds the
+    /// hitches' total time: their number and their time per second say it in other units.
+    @MainActor private func measureHitches(prepare: () -> Void = {}, _ action: () -> Void, then check: () -> Void) {
+        let options = XCTMeasureOptions()
+        options.invocationOptions = [.manuallyStart, .manuallyStop]
+        step = 0
+        measure(metrics: [XCTHitchMetric(application: app)], options: options) {
+            prepare()
+            startMeasuring()
+            action()
+            stopMeasuring()
+            check()
+            step += 1
+        }
+    }
+
     // MARK: Several photos
 
     /// Photos opened together have a strip of thumbnails in the toolbar, a slider named Photos to
