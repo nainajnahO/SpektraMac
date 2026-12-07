@@ -45,7 +45,7 @@ The tests run from five test plans of the shared SpektraMac scheme:
 - **Fast**, [`Fast.xctestplan`](Fast.xctestplan), for every pull request: the engine's tests, in `Engine/Tests/`, and
   the app's logic tests, in `AppTests/`, under Metal's validation. About a minute once built.
 - **Slow**, [`Slow.xctestplan`](Slow.xctestplan), for when you can leave the Mac alone: the UI tests, in `UITests/`.
-  About twenty-eight minutes, and they take over the screen.
+  About twenty-nine and a half minutes, and they take over the screen.
 - **Sanitizers**, [`Sanitizers.xctestplan`](Sanitizers.xctestplan), with the Slow plan: the engine's and the app's
   tests again, under Address and Undefined Behavior Sanitizer (see [Runtime checks](#runtime-checks)). About three
   minutes.
@@ -224,8 +224,8 @@ XCUITest can't read a menu item's shortcut, so `testMenuShortcuts` lists them: a
 `testWhatTheControlsDo` checks what the walk can only see as a change: Show Original, Redo, Make Default, Restore
 Factory Defaults, Rotate Left and Quit.
 
-They take over the screen for about twenty-eight minutes, eleven and a half of them pressing every control, so run them
-when you can leave the Mac alone. macOS lets a test drive an app only in Automation Mode, and by default turning it on
+They take over the screen for about twenty-nine and a half minutes, eleven and a half of them pressing every control, so
+run them when you can leave the Mac alone. macOS lets a test drive an app only in Automation Mode, and by default turning it on
 asks for an administrator's password each time. Once, in Terminal, run this and enter your password, and after that
 the tests run unattended:
 
@@ -242,8 +242,8 @@ alone, not the windows the app had open, and what's kept per window, such as whi
 
 They also open the files a person may give the app, written by the test (#408): a photo of 16000 × 12000, one of
 100 MP rendered with the lens's diffusion filter on, a 16-bit TIFF, a greyscale photo, a photo of one pixel, a JPEG cut
-off halfway, a file named .jpg that isn't an image, a photo deleted while the app opens it, and a
-folder of 300 photos, chosen in File › Open…. Each must open, or the app must say why it can't, without crashing or hanging, and the files
+off halfway, a file named .jpg that isn't an image, a photo deleted while the app opens it, and a folder of 300 photos,
+chosen in File › Open…. Each must open, or the app must say why it can't, without crashing or hanging, and the files
 must be as they were after. To add one, add a test that writes it and calls `expectOpensOrSaysWhy`.
 
 `tools/test.sh` fails a run in which the tests' copy of the app crashed, even where a test missed it: it looks for a

@@ -3,13 +3,14 @@
 #
 # Runs the SpektraMac scheme's test plans, which hold each run's settings (CONTRIBUTING.md, Test plans):
 # Fast, the engine's tests and the app's logic tests under Metal's validation, or with --slow, Slow, the UI
-# tests, which take over the screen for about twenty-eight minutes, then Sanitizers, the engine's and
-# the app's tests under Address and Undefined Behavior Sanitizer, ThreadSanitizer, the app's under Thread
-# Sanitizer, and Coverage, the engine's and the app's tests with code coverage, which has to stay over its
-# floor. Fails when a test fails, when a test or one of its arguments was cancelled or skipped, or when a target of a plan ran
-# no test: Xcode calls a run passed with tests skipped, as the parity tests are without their reference
-# data, and says TEST SUCCEEDED when a filter matches nothing. Fails too when the app crashed during the run. Prints what failed and what didn't run; the
-# full log and the result bundles stay in the folder it names.
+# tests, which take over the screen for about twenty-nine and a half minutes, then Sanitizers, the engine's
+# and the app's tests under Address and Undefined Behavior Sanitizer, ThreadSanitizer, the app's under
+# Thread Sanitizer, and Coverage, the engine's and the app's tests with code coverage, which has to stay
+# over its floor. Fails when a test fails, when a test or one of its arguments was cancelled or skipped, or
+# when a target of a plan ran no test: Xcode calls a run passed with tests skipped, as the parity tests are
+# without their reference data, and says TEST SUCCEEDED when a filter matches nothing. Fails too when the
+# app crashed during the run. Prints what failed and what didn't run; the full log and the result bundles
+# stay in the folder it names.
 #
 # Then it runs the plan's tests that the branch adds or changes again, each in a run of its own, until one
 # fails, so that a test that fails one run in five doesn't merge on a lucky run (#401). A test plan repeats
