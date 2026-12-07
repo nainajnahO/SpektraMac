@@ -8,8 +8,8 @@ import UniformTypeIdentifiers
 /// `PhotoModel` with the real engine, in the app: what renders (``PhotoModel/log``), what's set
 /// (``PhotoModel/controls``) and what Undo says. Each test's model keeps its settings in a suite of
 /// the test's own and leaves its photos out of the recent documents, so a test run leaves the app's
-/// settings and File › Open Recent as they were. One test at a time: each model has an engine of
-/// its own on the one GPU.
+/// settings and File › Open Recent as they were. One test at a time, ``EvaluationTests``' too: each
+/// model has an engine of its own on the one GPU.
 @Suite(.serialized)
 final class PhotoModelTests {
     /// The test's photos, presets and settings, removed after.

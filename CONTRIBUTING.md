@@ -184,7 +184,7 @@ with any of them.
 
 ### App tests
 
-The app's tests run `PhotoModel` in the app with the real engine, in about 15 seconds once built: what the Log says
+The app's tests run `PhotoModel` in the app with the real engine, in about 40 seconds once built: what the Log says
 rendered, what's set and what Undo is called. Each test keeps its settings in its own temporary folder and leaves its
 photos out of File › Open Recent, so a run leaves yours as they were. The app's window opens while they run. What they
 can't see, such as what's on screen or how a drag feels, a pull request still says you tried in the app.
@@ -195,7 +195,8 @@ evaluation of their body with SwiftUI's `_logChanges()` while `Evaluations.areLo
 from the process's log; the menus count as evaluated when a property of the model they read changes. A held slider's
 step evaluates none of them (#386). Each other action is held to what it evaluated when its test was written: a
 failure names each evaluation and what SwiftUI says changed it. A view of its own that the tests should count logs
-the same way, with `let _ = Evaluations.areLogged ? Self._logChanges() : ()` at the top of its body.
+the same way, with `let _ = Evaluations.areLogged ? Self._logChanges() : ()` at the top of its body. They're a suite
+in `PhotoModelTests`, so that the two take turns rather than open photos side by side (#443).
 
 ### UI tests
 
