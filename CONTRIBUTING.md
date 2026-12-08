@@ -193,6 +193,11 @@ rendered, what's set and what Undo is called. Each test keeps its settings in it
 photos out of File › Open Recent, so a run leaves yours as they were. The app's window opens while they run. What they
 can't see, such as what's on screen or how a drag feels, a pull request still says you tried in the app.
 
+A test that needs the app at a step waits for that step, not for a fixed time, which a busy Mac or a sanitizer stretches
+(#444). For a photo read and not yet opened, `PhotoModel.willOpenInEngine`, nil in the app, is called as the photo goes
+to the engine. To fix the order of the engine's work, `PhotoModelTests` holds the engine, which does one thing at a
+time, until what the test needs is in its queue.
+
 `EvaluationTests` count what an action makes SwiftUI evaluate again: the menus, the window's body, its toolbar, the
 settings panel and the photo strip, in the app's `ContentView` in a window of the test's own. Those views log each
 evaluation of their body with SwiftUI's `_logChanges()` while `Evaluations.areLogged` is on, which the tests read back
