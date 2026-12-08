@@ -229,7 +229,7 @@ final class PhotoModel {
     /// Made in the background as the app starts, so the window shows at once: about 0.1 s,
     /// 0.5 s on the first launch after a build, as Metal compiles the shaders. The Film and Paper
     /// menus fill, and photos open, once it's here.
-    private var engine: Engine?
+    private(set) var engine: Engine?
     /// The GPU time of the engine's own work so far, in seconds, for the Log's graph.
     var gpuSeconds: Double { engine?.gpuTime.seconds ?? 0 }
     /// The engine being made, which opening a photo waits for: one dropped as the app starts opens
@@ -243,6 +243,10 @@ final class PhotoModel {
     private let signposter = OSSignposter(subsystem: "nainajnahO.SpektraMac", category: .pointsOfInterest)
     /// The photo opening and its Open interval, until its final render is on screen.
     @ObservationIgnored private var opening: (url: URL, interval: OSSignpostIntervalState)?
+    /// For the tests alone, nil in the app: called with a photo read and going to the engine to
+    /// open, before it's asked to. A test opens the next photo there, at that step whatever the
+    /// Mac's speed, rather than after a fixed time (#444).
+    @ObservationIgnored var willOpenInEngine: ((URL) -> Void)?
     private var renderTask: Task<Void, Never>?
     /// Finished renders at the canvas's size for the open photo, by the controls they show: going
     /// back to controls shown before (hovering back to a stock, a slider back at a value) shows
@@ -800,6 +804,7 @@ final class PhotoModel {
                 // Framed as it was left, or as it is if it's the open photo, opened again. Nothing
                 // frames the open photo while one opens, so it's the same once the engine is done.
                 let framing = (key == photo?.key ? askedFraming : leftAs[key]?.framing) ?? .whole
+                willOpenInEngine?(url)
                 let opened: Engine.OpenedPhoto
                 do {
                     opened = try await engine.open(image, framed: framing)
