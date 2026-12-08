@@ -929,8 +929,7 @@ private struct ValueSlider: View {
             SliderElement(title: title, value: value, range: range, valueText: valueText,
                           set: { value = range.stepped($0, by: step) },
                           move: { moveOneLine(upward: $0, on: ruler) },
-                          activate: startTyping)
-                .accessibilityAction(named: "Type Value", startTyping)
+                          activate: startTyping, actions: [("Type Value", startTyping)])
         }
         // Over the bar rather than in it: outside what accessibility hides, and out of the drag's way.
         .overlay(alignment: .trailing) {
@@ -1075,10 +1074,10 @@ private struct HeldDrag: ViewModifier {
 /// increment and decrement move it as the arrow keys do, a slider a line and a strip a step; an
 /// assistive app that sets the value, such as Voice Control, sets it to the nearest step, as typing
 /// or a drag does. Full Keyboard Access moving onto it gives it the keyboard focus, and it takes the
-/// control's keys itself (#357). An AppKit view, as SwiftUI can't give an element an orientation:
-/// its stand-in, a `Slider` in `accessibilityRepresentation`, has none, and assistive apps and
-/// XCUITest's `adjust(toNormalizedSliderPosition:)` need it to know which way the slider runs
-/// (#317, #339).
+/// control's keys, and has its actions, itself (#357). An AppKit view, as SwiftUI can't give an
+/// element an orientation: its stand-in, a `Slider` in `accessibilityRepresentation`, has none, and
+/// assistive apps and XCUITest's `adjust(toNormalizedSliderPosition:)` need it to know which way the
+/// slider runs (#317, #339).
 struct SliderElement: NSViewRepresentable {
     let title: String
     let value: Double
@@ -1091,6 +1090,8 @@ struct SliderElement: NSViewRepresentable {
     var jump: ((_ upward: Bool) -> Void)?
     /// Return: a slider's typing box.
     var activate: (() -> Void)?
+    /// What VoiceOver's actions list: a slider's Type Value, or a strip's marks.
+    var actions: [(name: String, perform: () -> Void)] = []
 
     /// Whether the control has keys of its own, which the element takes as Full Keyboard Access
     /// moves onto it (#357).
@@ -1173,6 +1174,16 @@ struct SliderElement: NSViewRepresentable {
 
         override func accessibilityPerformIncrement() -> Bool { perform { $0.move(true) } }
         override func accessibilityPerformDecrement() -> Bool { perform { $0.move(false) } }
+
+        // The element's own, as SwiftUI gives a view's actions to it only while an assistive app is
+        // running: without one, such as in the app tests, it would have none.
+        override func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
+            slider?.actions.map { action in
+                NSAccessibilityCustomAction(name: action.name) { [weak self] in
+                    self?.perform { _ in action.perform() } ?? false
+                }
+            }
+        }
 
         private func perform(_ action: (SliderElement) -> Void) -> Bool {
             guard isEnabled, let slider else { return false }
@@ -1379,16 +1390,12 @@ private struct ThumbnailStrip: View {
             SliderElement(title: title, value: value, range: range, valueText: valueText,
                           set: { value = range.stepped($0, by: step) },
                           move: { moveOneStep(upward: $0) },
-                          jump: chooseMark)
-                .accessibilityActions {
-                    // One for each thing a mark stands for, so each says what it is: those a dot
-                    // shares choose the same dot.
-                    ForEach(marks, id: \.value) { mark in
-                        ForEach(mark.items, id: \.name) { item in
-                            Button("\(item.name), \(item.about)", action: mark.choose)
-                        }
-                    }
-                }
+                          jump: chooseMark,
+                          // One for each thing a mark stands for, so each says what it is: those a
+                          // dot shares choose the same dot.
+                          actions: marks.flatMap { mark in
+                              mark.items.map { item in (name: "\(item.name), \(item.about)", perform: mark.choose) }
+                          })
         }
     }
 

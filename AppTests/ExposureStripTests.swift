@@ -34,9 +34,10 @@ struct ExposureStripTests {
 extension PhotoModelTests {
     /// The settings from the keyboard, with the focus put on a control as Full Keyboard Access puts
     /// it (#357): on the AppKit element that stands in for the control (``SliderElement``), which
-    /// takes the control's keys itself, whether Keyboard navigation is on or not. On the Exposure
-    /// strip, Option with an arrow key puts the exposure on the next mark, or the one before; its
-    /// value says the mark it's on, and VoiceOver's actions what each mark meters.
+    /// takes the control's keys, and has its actions, itself, whether Keyboard navigation, or an
+    /// assistive app, is on or not. On the Exposure strip, Option with an arrow key puts the
+    /// exposure on the next mark, or the one before; its value says the mark it's on, and
+    /// VoiceOver's actions what each mark meters.
     ///
     /// The settings panel is in a window of the test's own, with a model of the test's own. It's a
     /// suite in ``PhotoModelTests``, as ``EvaluationTests`` is, so that its photo opens in turn with
@@ -68,10 +69,12 @@ extension PhotoModelTests {
         }
 
         /// The photo is a gradient: As shot reads it at 0, and Centre-weighted a hair over, so they
-        /// share one dot, on As shot.
+        /// share one dot, on As shot, once the strip is measured.
         @Test(.tags(.logic)) func optionArrowsPutTheExposureOnAMark() async throws {
             try await show(.camera)
             let strip = try element("Exposure")
+            let names = ["As shot", "Centre-weighted"].formatted(.list(type: .and))
+            try await until { strip.accessibilityValueDescription() == "\(0.0.formatted(ExposureStrip.stops)) EV, on \(names)" }
             try await focus(strip)
 
             try await set(\.exposureEV, to: 2, shownBy: strip)
@@ -84,20 +87,19 @@ extension PhotoModelTests {
             try press(.right)
             try await until { abs(model.exposureEV - 0.1) < 1e-9 }
 
-            try await set(\.exposureEV, to: 0, shownBy: strip)
-            let names = ["As shot", "Centre-weighted"].formatted(.list(type: .and))
-            #expect(strip.accessibilityValueDescription() == "\(0.0.formatted(ExposureStrip.stops)) EV, on \(names)")
-            askForTheElements()
             let actions = Set(strip.accessibilityCustomActions()?.map(\.name) ?? [])
             #expect(actions == ["As shot, the exposure the camera chose",
                                 "Centre-weighted, meters the whole frame, the centre counting most"], "\(actions)")
         }
 
         /// A slider takes the focus as the strip does: its arrow keys move it to the next line of its
-        /// ruler, and Return opens its typing box, whose field takes the focus.
+        /// ruler, and Return opens its typing box, whose field takes the focus. VoiceOver lists Type
+        /// Value, which opens it too.
         @Test(.tags(.logic)) func sliderTakesTheFocus() async throws {
             try await show(.print)
-            try await focus(try element("Amount"))
+            let slider = try element("Amount")
+            #expect(slider.accessibilityCustomActions()?.map(\.name) == ["Type Value"])
+            try await focus(slider)
             let before = model.controls.glareAmount
             try press(.right)
             try await until { model.controls.glareAmount > before }
@@ -147,17 +149,6 @@ extension PhotoModelTests {
             try await until { window.firstResponder === element }
         }
 
-        /// Asks for the panel's accessibility elements, as an assistive app does: SwiftUI makes them,
-        /// and gives the controls' elements their actions, only then.
-        private func askForTheElements() {
-            func ask(_ view: NSView) {
-                for case let child as NSView in view.accessibilityChildren() ?? [] {
-                    ask(child)
-                }
-            }
-            window.contentView.map(ask)
-        }
-
         /// Sets the model's `property` to `value`, once `element` shows it: the keys act on the value
         /// the control shows.
         private func set(_ property: ReferenceWritableKeyPath<PhotoModel, Double>, to value: Double,
@@ -199,15 +190,16 @@ extension PhotoModelTests {
             return url
         }
 
-        /// What the Log said last, when a wait timed out.
+        /// The line of the wait that timed out, and what the Log said last.
         private struct TimedOut: Error {
+            let line: Int
             let log: [String]
         }
 
-        private func until(timeout: Duration = .seconds(30), _ condition: () -> Bool) async throws {
+        private func until(timeout: Duration = .seconds(30), line: Int = #line, _ condition: () -> Bool) async throws {
             let deadline = ContinuousClock.now + timeout
             while !condition() {
-                guard ContinuousClock.now < deadline else { throw TimedOut(log: model.log.suffix(8).map(\.message)) }
+                guard ContinuousClock.now < deadline else { throw TimedOut(line: line, log: model.log.suffix(8).map(\.message)) }
                 try await Task.sleep(for: .milliseconds(10))
             }
         }

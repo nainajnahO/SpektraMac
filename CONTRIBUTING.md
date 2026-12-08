@@ -206,7 +206,8 @@ in `PhotoModelTests`, so that the two take turns rather than open photos side by
 AppKit element that stands in for a slider or a strip (`SliderElement`), which takes the control's keys itself, whether
 Keyboard navigation is on or not (#357). Their keys go to a window of the test's own, so they don't take over the
 keyboard. On the Exposure strip, ⌥→ and ⌥← must put the exposure on a mark, and its value and VoiceOver's actions must
-say the marks.
+say the marks. The element has the actions itself too: SwiftUI gives a view its actions only while an assistive app,
+such as VoiceOver or Full Keyboard Access, is running, so a test on a Mac without one would find none.
 
 ### Pictures
 
