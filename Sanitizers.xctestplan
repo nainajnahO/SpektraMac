@@ -35,6 +35,9 @@
       }
     },
     {
+      "skippedTags" : {
+        "tags" : [ "picture" ]
+      },
       "target" : {
         "containerPath" : "container:SpektraMac.xcodeproj",
         "identifier" : "5E0000000000000000000055",

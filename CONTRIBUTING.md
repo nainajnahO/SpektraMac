@@ -48,10 +48,10 @@ The tests run from five test plans of the shared SpektraMac scheme:
 - **Slow**, [`Slow.xctestplan`](Slow.xctestplan), for when you can leave the Mac alone: the UI tests, in `UITests/`.
   About twenty-nine and a half minutes, and they take over the screen.
 - **Sanitizers**, [`Sanitizers.xctestplan`](Sanitizers.xctestplan), with the Slow plan: the engine's and the app's
-  tests again, under Address and Undefined Behavior Sanitizer (see [Runtime checks](#runtime-checks)). About three
+  tests again, all but the pictures, under Address and Undefined Behavior Sanitizer (see [Runtime checks](#runtime-checks)). About three
   minutes.
 - **ThreadSanitizer**, [`ThreadSanitizer.xctestplan`](ThreadSanitizer.xctestplan), with the Slow plan: the app's
-  tests again, under Thread Sanitizer. A few minutes.
+  tests again, all but the pictures, under Thread Sanitizer. A few minutes.
 - **Coverage**, [`Coverage.xctestplan`](Coverage.xctestplan), with the Slow plan: the same tests again, measuring how
   much of the code they run (see [Code coverage](#code-coverage)). About four and a half minutes.
 
@@ -220,6 +220,9 @@ Mac's appearance or the time of day. That has its limits:
 - The window shows the Film tab, as which tab shows is kept for a window's scene and the drawn view has none. The other
   tabs are pictured as the settings panel alone.
 - The Log window is pictured with no messages, as each message has the time it was written.
+- The pictures are approved as the Fast plan draws them, under Metal's validation, which draws the photo a level or
+  two of 255 differently in a few dozen pixels. So the Fast plan alone runs them: the other plans skip the `picture`
+  tag.
 - The pictures are of the Mac they were approved on: another Mac or macOS version may draw some text or the photo a
   pixel differently, and another region writes its numbers otherwise (the approved ones have a decimal comma), as
   another accent colour draws the checkboxes and the chosen thumbnail. Then look at the differences and approve the
@@ -230,6 +233,9 @@ run, so a tolerance would only hide changes. When one differs, the test fails na
 attaches the approved picture, the new one, and their difference, what differs in red over the approved picture faded,
 to the run's result bundle, which `tools/test.sh` keeps in the folder it names. Xcode shows them in the test report
 (`open <that folder>/Fast.xcresult`). A view with no approved picture yet fails the same way, with its new picture.
+
+They're a suite in `PhotoModelTests`, like `EvaluationTests`, so that they take turns with the model's tests rather
+than open photos beside them (#444).
 
 Once you've looked at them, and they look as they should, approve the new pictures and commit them with the change:
 
