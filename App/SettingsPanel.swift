@@ -815,6 +815,8 @@ private struct ValueSlider: View {
     @State private var isTyping = false
     @State private var typedText = ""
     @FocusState private var isFieldFocused: Bool
+    /// Whether the bar has the keyboard focus: set as Full Keyboard Access moves onto it.
+    @FocusState private var isFocused: Bool
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.displayScale) private var displayScale
     @Environment(\.colorSchemeContrast) private var contrast
@@ -912,6 +914,7 @@ private struct ValueSlider: View {
             }
         }
         .focusable(interactions: .activate)
+        .focused($isFocused)
         .onMoveCommand { direction in
             switch direction {
             case .left: moveOneLine(upward: false, on: ruler)
@@ -928,7 +931,8 @@ private struct ValueSlider: View {
         .background {
             SliderElement(title: title, value: value, range: range, valueText: valueText,
                           set: { value = range.stepped($0, by: step) },
-                          move: { moveOneLine(upward: $0, on: ruler) })
+                          move: { moveOneLine(upward: $0, on: ruler) },
+                          focus: { isFocused = true })
                 .accessibilityAction(named: "Type Value", startTyping)
         }
         // Over the bar rather than in it: outside what accessibility hides, and out of the drag's way.
@@ -1084,6 +1088,9 @@ struct SliderElement: NSViewRepresentable {
     let set: (Double) -> Void
     let move: (_ upward: Bool) -> Void
     var orientation = NSAccessibilityOrientation.horizontal
+    /// Gives the control the keyboard focus, as Full Keyboard Access moves its focus onto this
+    /// element: its Tab doesn't move SwiftUI's, so the control's keys would go elsewhere (#357).
+    var focus: (() -> Void)?
 
     func makeNSView(context: Context) -> Element { Element() }
 
@@ -1112,6 +1119,21 @@ struct SliderElement: NSViewRepresentable {
         override func accessibilityMinValue() -> Any? { slider?.range.lowerBound }
         override func accessibilityMaxValue() -> Any? { slider?.range.upperBound }
         override func isAccessibilityEnabled() -> Bool { isEnabled }
+
+        // Full Keyboard Access moves its focus by setting this element's: the control takes the
+        // keyboard focus with it.
+        override func setAccessibilityFocused(_ focused: Bool) {
+            if focused {
+                slider?.focus?()
+            }
+        }
+
+        override func isAccessibilitySelectorAllowed(_ selector: Selector) -> Bool {
+            if selector == #selector(setAccessibilityFocused(_:)) {
+                return slider?.focus != nil
+            }
+            return super.isAccessibilitySelectorAllowed(selector)
+        }
 
         override func setAccessibilityValue(_ value: Any?) {
             guard isEnabled, let number = value as? NSNumber else { return }
@@ -1194,6 +1216,8 @@ private struct ThumbnailStrip: View {
     @State private var width: CGFloat = 0
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColour
+    /// Whether the strip has the keyboard focus: set as Full Keyboard Access moves onto it.
+    @FocusState private var isFocused: Bool
 
     init(_ title: String, value: Binding<Double>, in range: ClosedRange<Double>, step: Double,
          format: FloatingPointFormatStyle<Double>, unit: String = "", frames: [CGImage]?,
@@ -1307,6 +1331,7 @@ private struct ThumbnailStrip: View {
         }
         .opacity(isEnabled ? 1 : 0.5)
         .focusable(interactions: .activate)
+        .focused($isFocused)
         // Option with an arrow key: to the next mark, or the one before.
         .onKeyPress(keys: [.leftArrow, .rightArrow]) { press in
             guard press.modifiers.contains(.option) else { return .ignored }
@@ -1325,7 +1350,8 @@ private struct ThumbnailStrip: View {
         .background {
             SliderElement(title: title, value: value, range: range, valueText: valueText,
                           set: { value = range.stepped($0, by: step) },
-                          move: { moveOneStep(upward: $0) })
+                          move: { moveOneStep(upward: $0) },
+                          focus: { isFocused = true })
                 .accessibilityActions {
                     // One for each thing a mark stands for, so each says what it is: those a dot
                     // shares choose the same dot.
