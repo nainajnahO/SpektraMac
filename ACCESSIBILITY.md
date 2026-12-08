@@ -28,7 +28,10 @@ From the release after 1.3:
 - It names the window's areas as it moves into them: the photo and the settings.
 - It describes the photo by its file name, film and paper, and the tone graph as one item that says how its points
   print.
-- On the Exposure strip, VoiceOver's actions (VO-Command-Space) go to each metering mark.
+- On the Exposure strip, VoiceOver's actions (VO-Command-Space) go to each metering mark and say what it meters, and
+  the strip's value says the mark the exposure is on, such as "+0.3 EV, on Faces". With Full Keyboard Access,
+  Option-← and Option-→ put the exposure on the mark before or after it.
+- With Differentiate Without Colour, a ring marks the Exposure strip's dot the exposure is on, as well as its colour.
 - On a slider, VoiceOver's increment and decrement, and the arrow keys with Full Keyboard Access, move to the next
   line of its ruler, as a drag does. To type a value, between lines too, use Type Value in VoiceOver's actions, or
   press Return with Full Keyboard Access.
@@ -45,15 +48,11 @@ This is new, so reports are especially welcome.
 
 ## Known limitations
 
-- Holding a Burn slider to see what burns, and pointing at a metering mark's dot to see what it meters, need a
-  pointer: VoiceOver, Full Keyboard Access and Switch Control can't hold or point at a control.
+- Holding a Burn slider to see what burns, and pointing at a metering mark's dot to see the area it meters tinted,
+  need a pointer: VoiceOver, Full Keyboard Access and Switch Control can't hold or point at a control.
   The settings themselves work; only those previews are out of reach.
 - The thumbnails of the photos open together grow only under a pointer. Without one they stay small: VoiceOver
   names each photo as it goes through them, but nothing shows them larger short of opening them.
-- With Full Keyboard Access, the arrow keys step the Exposure strip a tenth of a stop at a time and don't stop on a
-  metering mark: putting the exposure on a mark takes a click on its dot, or VoiceOver's actions.
-- What each metering mark meters shows in the bubble of its dot, with the pointer on it, and whether the exposure is
-  on a mark only in its dot's colour. VoiceOver's actions on the Exposure strip name the marks, but don't say either.
 - In 1.3 and earlier, VoiceOver reads the settings poorly: a group's toggle without its name, and values without
   their units. The next release fixes it.
 - Voice Control, Switch Control, Zoom, Reduce Transparency, Reduce Motion and Differentiate Without Colour haven't
