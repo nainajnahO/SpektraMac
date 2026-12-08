@@ -60,6 +60,9 @@ extension PhotoModelTests {
             for category in [SettingsCategory.camera, .film, .print] {
                 try await expectApproved(SettingsPanel(category: category), named: "settings-\(category)", width: 290, height: 700)
             }
+            // With Differentiate Without Colour, a ring round the Exposure strip's dot the exposure is on (#357).
+            try await expectApproved(SettingsPanel(category: .camera).environment(\._accessibilityDifferentiateWithoutColor, true),
+                                     named: "settings-camera-differentiate", width: 290, height: 700)
             model.beginCropping()
             try await expectApproved(ContentView(), named: "crop", width: 1100, height: 760)
         }
@@ -79,11 +82,14 @@ extension PhotoModelTests {
 
         /// Draws `view` at `width` × `height` points, light and dark, and expects each picture to be the
         /// approved one named `name`, `-light` or `-dark`: its size, and each pixel's channels within
-        /// ``channelTolerance``.
+        /// ``channelTolerance``. With Differentiate Without Colour off, whatever the Mac's, unless `view`
+        /// turns it on.
         private func expectApproved(_ view: some View, named name: String, width: Int, height: Int) async throws {
             for (look, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
                 // On the window's background, as out of a window there's none.
-                let hosting = NSHostingView(rootView: view.environment(model).frame(maxWidth: .infinity, maxHeight: .infinity)
+                let hosting = NSHostingView(rootView: view.environment(model)
+                    .environment(\._accessibilityDifferentiateWithoutColor, false)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(Color(nsColor: .windowBackgroundColor)))
                 hosting.frame = CGRect(x: 0, y: 0, width: width, height: height)
                 hosting.appearance = NSAppearance(named: appearance)

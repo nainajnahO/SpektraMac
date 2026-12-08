@@ -1,5 +1,8 @@
+import AppKit
 import SpektraEngine
+import SwiftUI
 import Testing
+import UniformTypeIdentifiers
 @testable import SpektraMac
 
 /// Where the Exposure strip draws its dots (``ExposureStrip/dots(of:within:)``): a dot for each
@@ -25,5 +28,171 @@ struct ExposureStripTests {
         #expect(dots.map(\.marks) == [[.asShot, .centreWeighted, .objects], [.faces]])
         #expect(dots[0].value == 0)
         #expect(dots[1].value == 2)
+    }
+}
+
+extension PhotoModelTests {
+    /// The settings from the keyboard, with the focus put on a control as Full Keyboard Access puts
+    /// it (#357): on the AppKit element that stands in for the control (``SliderElement``), which
+    /// hands it to the control, as Full Keyboard Access moves its own focus, not SwiftUI's. On the
+    /// Exposure strip, Option with an arrow key puts the exposure on the next mark, or the one before;
+    /// its value says the mark it's on, and VoiceOver's actions what each mark meters.
+    ///
+    /// The settings panel is in a window of the test's own, with a model of the test's own. It's a
+    /// suite in ``PhotoModelTests``, as ``EvaluationTests`` is, so that its photo opens in turn with
+    /// that suite's.
+    @Suite
+    final class KeyboardTests {
+        private let folder = URL.temporaryDirectory.appending(path: "KeyboardTests-\(UUID().uuidString)")
+        private let suite: String
+        private let defaults: UserDefaults
+        private let model: PhotoModel
+        private let window: NSWindow
+
+        init() async throws {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            suite = folder.appending(path: "Settings.plist").path
+            defaults = try #require(UserDefaults(suiteName: suite))
+            model = PhotoModel(defaults: defaults, addsToRecentPhotos: false)
+            window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 290, height: 700),
+                              styleMask: [.titled, .closable], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.makeKeyAndOrderFront(nil)
+            try await until { !model.films.isEmpty }
+        }
+
+        isolated deinit {
+            window.close()
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: folder)
+        }
+
+        /// The photo is a gradient: As shot reads it at 0, and Centre-weighted a hair over, so they
+        /// share one dot, on As shot.
+        @Test(.tags(.logic)) func optionArrowsPutTheExposureOnAMark() async throws {
+            try await show(.camera)
+            let strip = try element("Exposure")
+            try await focus(strip)
+
+            try await set(\.exposureEV, to: 2, shownBy: strip)
+            try press(.left, option: true)
+            try await until { model.exposureEV == 0 }
+            try await set(\.exposureEV, to: -2, shownBy: strip)
+            try press(.right, option: true)
+            try await until { model.exposureEV == 0 }
+            // Without Option, the arrow steps it a tenth of a stop.
+            try press(.right)
+            try await until { abs(model.exposureEV - 0.1) < 1e-9 }
+
+            try await set(\.exposureEV, to: 0, shownBy: strip)
+            let names = ["As shot", "Centre-weighted"].formatted(.list(type: .and))
+            #expect(strip.accessibilityValueDescription() == "\(0.0.formatted(ExposureStrip.stops)) EV, on \(names)")
+            askForTheElements()
+            let actions = Set(strip.accessibilityCustomActions()?.map(\.name) ?? [])
+            #expect(actions == ["As shot, the exposure the camera chose",
+                                "Centre-weighted, meters the whole frame, the centre counting most"], "\(actions)")
+        }
+
+        /// A slider takes the focus as the strip does: its arrow keys move it to the next line of its
+        /// ruler.
+        @Test(.tags(.logic)) func sliderTakesTheFocus() async throws {
+            try await show(.print)
+            try await focus(try element("Amount"))
+            let before = model.controls.glareAmount
+            try press(.right)
+            try await until { model.controls.glareAmount > before }
+        }
+
+        // MARK: Helpers
+
+        private enum Key {
+            case left, right
+
+            var code: UInt16 { self == .left ? 123 : 124 }
+            var character: Int { self == .left ? NSLeftArrowFunctionKey : NSRightArrowFunctionKey }
+        }
+
+        /// Presses `key` in the window as the keyboard does, with Option if `option`.
+        private func press(_ key: Key, option: Bool = false) throws {
+            let characters = String(Character(try #require(UnicodeScalar(key.character))))
+            let flags: NSEvent.ModifierFlags = option ? [.option, .numericPad, .function] : [.numericPad, .function]
+            let event = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags,
+                                                      timestamp: ProcessInfo.processInfo.systemUptime,
+                                                      windowNumber: window.windowNumber, context: nil, characters: characters,
+                                                      charactersIgnoringModifiers: characters, isARepeat: false, keyCode: key.code))
+            window.sendEvent(event)
+        }
+
+        /// Puts the focus on `element` as Full Keyboard Access does, once it's there: the control
+        /// takes it in SwiftUI's next update, and keys pressed before go to the window.
+        private func focus(_ element: SliderElement.Element) async throws {
+            element.setAccessibilityFocused(true)
+            try await until { window.firstResponder === window.contentView }
+        }
+
+        /// Asks for the panel's accessibility elements, as an assistive app does: SwiftUI makes them,
+        /// and gives the controls' elements their actions, only then.
+        private func askForTheElements() {
+            func ask(_ view: NSView) {
+                for case let child as NSView in view.accessibilityChildren() ?? [] {
+                    ask(child)
+                }
+            }
+            window.contentView.map(ask)
+        }
+
+        /// Sets the model's `property` to `value`, once `element` shows it: the keys act on the value
+        /// the control shows.
+        private func set(_ property: ReferenceWritableKeyPath<PhotoModel, Double>, to value: Double,
+                         shownBy element: SliderElement.Element) async throws {
+            model[keyPath: property] = value
+            try await until { element.accessibilityValue() as? Double == value }
+        }
+
+        /// The settings panel on `category`'s tab, with a photo open, once its renders are done.
+        private func show(_ category: SettingsCategory) async throws {
+            window.contentView = NSHostingView(rootView: SettingsPanel(category: category).environment(model))
+            let before = model.log.count
+            model.open([try photo()])
+            try await until { model.log.dropFirst(before).contains { $0.message.contains("thumbnails in") } }
+        }
+
+        /// The element that stands in for the control named `title`.
+        private func element(_ title: String) throws -> SliderElement.Element {
+            func find(in view: NSView) -> SliderElement.Element? {
+                if let element = view as? SliderElement.Element, element.accessibilityLabel() == title {
+                    return element
+                }
+                return view.subviews.lazy.compactMap(find).first
+            }
+            return try #require(window.contentView.flatMap(find), "the \(title) control")
+        }
+
+        /// A photo of 1200 × 800 in the test's folder: a gradient from dark blue to light orange.
+        private func photo() throws -> URL {
+            let context = try #require(CGContext(data: nil, width: 1200, height: 800, bitsPerComponent: 8, bytesPerRow: 0,
+                                                 space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                                 bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+            let colours = [CGColor(srgbRed: 0.05, green: 0.1, blue: 0.4, alpha: 1), CGColor(srgbRed: 0.95, green: 0.7, blue: 0.2, alpha: 1)]
+            let gradient = try #require(CGGradient(colorsSpace: nil, colors: colours as CFArray, locations: nil))
+            context.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: 1200, y: 800), options: [])
+            let url = folder.appending(path: "Photo.jpg")
+            let record = EditRecord(software: "KeyboardTests", summary: "", keywords: [], controls: Controls())
+            try #require(context.makeImage()).write(to: url, as: .jpeg, metadata: nil, record: record)
+            return url
+        }
+
+        /// What the Log said last, when a wait timed out.
+        private struct TimedOut: Error {
+            let log: [String]
+        }
+
+        private func until(timeout: Duration = .seconds(30), _ condition: () -> Bool) async throws {
+            let deadline = ContinuousClock.now + timeout
+            while !condition() {
+                guard ContinuousClock.now < deadline else { throw TimedOut(log: model.log.suffix(8).map(\.message)) }
+                try await Task.sleep(for: .milliseconds(10))
+            }
+        }
     }
 }

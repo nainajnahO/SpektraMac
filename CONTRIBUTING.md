@@ -202,12 +202,18 @@ failure names each evaluation and what SwiftUI says changed it. A view of its ow
 the same way, with `let _ = Evaluations.areLogged ? Self._logChanges() : ()` at the top of its body. They're a suite
 in `PhotoModelTests`, so that the two take turns rather than open photos side by side (#443).
 
+`KeyboardTests` press keys on the settings, with the focus put on a control as Full Keyboard Access puts it: on the
+AppKit element that stands in for a slider or a strip (`SliderElement`), which hands it to the control (#357). Their
+keys go to a window of the test's own, so they don't take over the keyboard. On the Exposure strip, ⌥→ and ⌥← must put
+the exposure on a mark, and its value and VoiceOver's actions must say the marks.
+
 ### Pictures
 
 A change can look wrong without failing a test, so the app's tests also draw each of its views, in light and in dark
 mode, and compare each picture, pixel for pixel, with the one approved for it in `AppTests/Approved`
 ([`AppTests/PictureTests.swift`](AppTests/PictureTests.swift)): the window with no photo, with a photo, and in crop
-mode; the settings panel on each tab; the strip with three photos; and the Log window. They take about 25 seconds. A
+mode; the settings panel on each tab, and on the Camera tab with Differentiate Without Colour; the strip with three
+photos; and the Log window. They take about 25 seconds. A
 point's change of padding fails them, and so does a change to the simulation that shows in their photos, which are
 generated gradients.
 
