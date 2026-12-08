@@ -27,4 +27,5 @@ A failing test is a finding about the app first: find out why before changing th
 - A change meant to cost more, take longer or evaluate more gets its baselines recorded again (CONTRIBUTING.md, What
   each action costs), and the pull request says what changed, by how much, and why.
 - Run `tools/test.sh`, and `tools/test.sh --slow` for a change to what the app shows (CONTRIBUTING.md, Build and test).
-- Don't merge a pull request that changes the tests, their pictures or their baselines: the maintainer does.
+- Merge a pull request that changes the tests, their pictures or their baselines only when the maintainer says to, and
+  only once `gate/fast` has passed on its latest commit.
