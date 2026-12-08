@@ -631,12 +631,12 @@ private struct ChoiceMenu<Value: Hashable>: NSViewRepresentable {
 }
 
 /// The exposure, in stops over the photo as shot, where each photo opens. Its dots are where each
-/// way of metering puts it for this photo (``MeteringMark``): a click on one puts the exposure
-/// there. A dot is in the accent colour while the exposure is on it. With the pointer on a dot, a
-/// bubble says what its mark meters, and the canvas tints the region it meters. As a drag passes a
-/// dot, the trackpad clicks. Marks whose dots would be less than a dot apart share one, at the mean
-/// of their readings, whose bubble has each; at As shot's, if it's one of them, so a photo opens on
-/// its dot (#364).
+/// way of metering puts it for this photo (``MeteringMark``): a click on one, Option with an arrow
+/// key or VoiceOver's actions put the exposure there. A dot is in the accent colour while the
+/// exposure is on it. With the pointer on a dot, a bubble says what its mark meters, and the
+/// canvas tints the region it meters. As a drag passes a dot, the trackpad clicks. Marks whose
+/// dots would be less than a dot apart share one, at the mean of their readings, whose bubble has
+/// each; at As shot's, if it's one of them, so a photo opens on its dot (#364).
 struct ExposureStrip: View {
     @Environment(PhotoModel.self) private var model
     /// The strip's width, for how near two readings put their dots.
@@ -1159,10 +1159,12 @@ struct DotBubble: View {
 /// (``Controls/Strip``), with a line at the value; `marks` are dots under it, each with a bubble
 /// (a popover) under the pointer. As in Photos, the value itself shows on the control's bar under
 /// Options. Clicking or dragging along it sets the value there, and clicking a dot chooses its
-/// mark; with Full Keyboard Access the arrow keys step it. Accessibility finds an AppKit slider in
-/// its place (``SliderElement``), reading the value in `format` and `unit`, with an action to choose
-/// each mark, as a click on its dot does. Drawn here, as Photos' strip isn't one of SwiftUI's or
-/// AppKit's controls.
+/// mark; with Full Keyboard Access the arrow keys step it, and Option with them chooses the next
+/// mark or the one before (#357). Accessibility finds an AppKit slider in its place
+/// (``SliderElement``), reading the value in `format` and `unit`, and the mark it's on, with an
+/// action for each thing a mark stands for, saying what it is, to choose the mark as a click on
+/// its dot does. With Differentiate Without Colour, a ring marks the dot the value is on, as well
+/// as its colour. Drawn here, as Photos' strip isn't one of SwiftUI's or AppKit's controls.
 private struct ThumbnailStrip: View {
     /// A dot under the strip, at `value`.
     struct Mark {
@@ -1191,6 +1193,7 @@ private struct ThumbnailStrip: View {
     let hold: ControlHold
     @State private var width: CGFloat = 0
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColour
 
     init(_ title: String, value: Binding<Double>, in range: ClosedRange<Double>, step: Double,
          format: FloatingPointFormatStyle<Double>, unit: String = "", frames: [CGImage]?,
@@ -1209,6 +1212,9 @@ private struct ThumbnailStrip: View {
 
     /// A dot's width, in points: 6 under the pointer.
     static let dotSize: CGFloat = 4
+    /// The width of the ring round the dot the value is on, with Differentiate Without Colour: a
+    /// point clear of the dot under the pointer.
+    private static let ringSize: CGFloat = 10
     /// How far from a dot, in points, a click still lands on it: about a third of a stop, where the
     /// dots alone are ``dotSize`` across.
     private static let dotReach: CGFloat = 8
@@ -1254,6 +1260,12 @@ private struct ThumbnailStrip: View {
                         let size = mark.value == hoveredMark ? Self.dotSize + 2 : Self.dotSize
                         Circle().fill(mark.isOn ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
                             .frame(width: size, height: size)
+                            .background {
+                                if mark.isOn && differentiateWithoutColour {
+                                    Circle().strokeBorder(.tint, lineWidth: 1)
+                                        .frame(width: Self.ringSize, height: Self.ringSize)
+                                }
+                            }
                             // As tall as the row reaches, so the bubble hangs from below where the
                             // pointer can be on the dot: under the pointer, it would take the hover
                             // away from the dot, and close.
@@ -1295,6 +1307,12 @@ private struct ThumbnailStrip: View {
         }
         .opacity(isEnabled ? 1 : 0.5)
         .focusable(interactions: .activate)
+        // Option with an arrow key: to the next mark, or the one before.
+        .onKeyPress(keys: [.leftArrow, .rightArrow]) { press in
+            guard press.modifiers.contains(.option) else { return .ignored }
+            mark(after: value, upward: press.key == .rightArrow)?.choose()
+            return .handled
+        }
         .onMoveCommand { direction in
             switch direction {
             case .left: moveOneStep(upward: false)
@@ -1305,20 +1323,36 @@ private struct ThumbnailStrip: View {
         // Accessibility finds the AppKit slider behind it instead.
         .accessibilityHidden(true)
         .background {
-            SliderElement(title: title, value: value, range: range,
-                          valueText: unit.isEmpty ? value.formatted(format) : "\(value.formatted(format)) \(unit)",
+            SliderElement(title: title, value: value, range: range, valueText: valueText,
                           set: { value = range.stepped($0, by: step) },
                           move: { moveOneStep(upward: $0) })
                 .accessibilityActions {
+                    // One for each thing a mark stands for, so each says what it is: those a dot
+                    // shares choose the same dot.
                     ForEach(marks, id: \.value) { mark in
-                        Button(mark.name, action: mark.choose)
+                        ForEach(mark.items, id: \.name) { item in
+                            Button("\(item.name), \(item.about)", action: mark.choose)
+                        }
                     }
                 }
         }
     }
 
+    /// The value as the control shows it, with the mark it's on: "+0.3 EV, on Faces".
+    private var valueText: String {
+        let shown = unit.isEmpty ? value.formatted(format) : "\(value.formatted(format)) \(unit)"
+        guard let on = marks.first(where: \.isOn) else { return shown }
+        return "\(shown), on \(on.name)"
+    }
+
     private func moveOneStep(upward: Bool) {
         value = range.stepped(value + (upward ? step : -step), by: step)
+    }
+
+    /// The nearest mark above `value`, or below it, past the one it's on.
+    private func mark(after value: Double, upward: Bool) -> Mark? {
+        let ahead = marks.filter { !$0.isOn && (upward ? $0.value > value : $0.value < value) }
+        return upward ? ahead.min { $0.value < $1.value } : ahead.max { $0.value < $1.value }
     }
 
     /// The mark whose dot is nearest `x`, within ``dotReach``.
