@@ -203,9 +203,10 @@ the same way, with `let _ = Evaluations.areLogged ? Self._logChanges() : ()` at 
 in `PhotoModelTests`, so that the two take turns rather than open photos side by side (#443).
 
 `KeyboardTests` press keys on the settings, with the focus put on a control as Full Keyboard Access puts it: on the
-AppKit element that stands in for a slider or a strip (`SliderElement`), which hands it to the control (#357). Their
-keys go to a window of the test's own, so they don't take over the keyboard. On the Exposure strip, ⌥→ and ⌥← must put
-the exposure on a mark, and its value and VoiceOver's actions must say the marks.
+AppKit element that stands in for a slider or a strip (`SliderElement`), which takes the control's keys itself, whether
+Keyboard navigation is on or not (#357). Their keys go to a window of the test's own, so they don't take over the
+keyboard. On the Exposure strip, ⌥→ and ⌥← must put the exposure on a mark, and its value and VoiceOver's actions must
+say the marks.
 
 ### Pictures
 

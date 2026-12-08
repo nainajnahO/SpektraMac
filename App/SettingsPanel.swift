@@ -815,8 +815,6 @@ private struct ValueSlider: View {
     @State private var isTyping = false
     @State private var typedText = ""
     @FocusState private var isFieldFocused: Bool
-    /// Whether the bar has the keyboard focus: set as Full Keyboard Access moves onto it.
-    @FocusState private var isFocused: Bool
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.displayScale) private var displayScale
     @Environment(\.colorSchemeContrast) private var contrast
@@ -914,7 +912,6 @@ private struct ValueSlider: View {
             }
         }
         .focusable(interactions: .activate)
-        .focused($isFocused)
         .onMoveCommand { direction in
             switch direction {
             case .left: moveOneLine(upward: false, on: ruler)
@@ -932,7 +929,7 @@ private struct ValueSlider: View {
             SliderElement(title: title, value: value, range: range, valueText: valueText,
                           set: { value = range.stepped($0, by: step) },
                           move: { moveOneLine(upward: $0, on: ruler) },
-                          focus: { isFocused = true })
+                          activate: startTyping)
                 .accessibilityAction(named: "Type Value", startTyping)
         }
         // Over the bar rather than in it: outside what accessibility hides, and out of the drag's way.
@@ -1077,9 +1074,11 @@ private struct HeldDrag: ViewModifier {
 /// it: a slider, horizontal or upright, reading the value as the control shows it. VoiceOver's
 /// increment and decrement move it as the arrow keys do, a slider a line and a strip a step; an
 /// assistive app that sets the value, such as Voice Control, sets it to the nearest step, as typing
-/// or a drag does. An AppKit view, as SwiftUI can't give an element an orientation: its stand-in, a
-/// `Slider` in `accessibilityRepresentation`, has none, and assistive apps and XCUITest's
-/// `adjust(toNormalizedSliderPosition:)` need it to know which way the slider runs (#317, #339).
+/// or a drag does. Full Keyboard Access moving onto it gives it the keyboard focus, and it takes the
+/// control's keys itself (#357). An AppKit view, as SwiftUI can't give an element an orientation:
+/// its stand-in, a `Slider` in `accessibilityRepresentation`, has none, and assistive apps and
+/// XCUITest's `adjust(toNormalizedSliderPosition:)` need it to know which way the slider runs
+/// (#317, #339).
 struct SliderElement: NSViewRepresentable {
     let title: String
     let value: Double
@@ -1088,9 +1087,14 @@ struct SliderElement: NSViewRepresentable {
     let set: (Double) -> Void
     let move: (_ upward: Bool) -> Void
     var orientation = NSAccessibilityOrientation.horizontal
-    /// Gives the control the keyboard focus, as Full Keyboard Access moves its focus onto this
-    /// element: its Tab doesn't move SwiftUI's, so the control's keys would go elsewhere (#357).
-    var focus: (() -> Void)?
+    /// Option with an arrow key: a strip's next mark, or the one before.
+    var jump: ((_ upward: Bool) -> Void)?
+    /// Return: a slider's typing box.
+    var activate: (() -> Void)?
+
+    /// Whether the control has keys of its own, which the element takes as Full Keyboard Access
+    /// moves onto it (#357).
+    private var hasKeys: Bool { jump != nil || activate != nil }
 
     func makeNSView(context: Context) -> Element { Element() }
 
@@ -1120,19 +1124,46 @@ struct SliderElement: NSViewRepresentable {
         override func accessibilityMaxValue() -> Any? { slider?.range.upperBound }
         override func isAccessibilityEnabled() -> Bool { isEnabled }
 
-        // Full Keyboard Access moves its focus by setting this element's: the control takes the
-        // keyboard focus with it.
+        // Full Keyboard Access moves its focus by setting this element's, not SwiftUI's, and SwiftUI
+        // gives the control the keyboard focus only while Keyboard navigation is on: the element
+        // takes the keyboard focus, and the control's keys, itself.
         override func setAccessibilityFocused(_ focused: Bool) {
-            if focused {
-                slider?.focus?()
+            if focused, slider?.hasKeys == true {
+                window?.makeFirstResponder(self)
             }
         }
 
         override func isAccessibilitySelectorAllowed(_ selector: Selector) -> Bool {
             if selector == #selector(setAccessibilityFocused(_:)) {
-                return slider?.focus != nil
+                return slider?.hasKeys == true
             }
             return super.isAccessibilitySelectorAllowed(selector)
+        }
+
+        override var acceptsFirstResponder: Bool { slider?.hasKeys == true }
+        // Out of Tab's way: with Keyboard navigation on, Tab gives the control itself the focus.
+        override var canBecomeKeyView: Bool { false }
+
+        // The control's keys, as SwiftUI handles them on it: the arrow keys move it, Option with
+        // them jumps, and Return activates it.
+        override func keyDown(with event: NSEvent) {
+            guard isEnabled, let slider else { return super.keyDown(with: event) }
+            switch event.specialKey {
+            case .leftArrow?, .rightArrow?:
+                let upward = event.specialKey == .rightArrow
+                if !event.modifierFlags.contains(.option) {
+                    slider.move(upward)
+                } else if let jump = slider.jump {
+                    jump(upward)
+                } else {
+                    super.keyDown(with: event)
+                }
+            case .carriageReturn?, .enter?:
+                guard let activate = slider.activate else { return super.keyDown(with: event) }
+                activate()
+            default:
+                super.keyDown(with: event)
+            }
         }
 
         override func setAccessibilityValue(_ value: Any?) {
@@ -1216,8 +1247,6 @@ private struct ThumbnailStrip: View {
     @State private var width: CGFloat = 0
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColour
-    /// Whether the strip has the keyboard focus: set as Full Keyboard Access moves onto it.
-    @FocusState private var isFocused: Bool
 
     init(_ title: String, value: Binding<Double>, in range: ClosedRange<Double>, step: Double,
          format: FloatingPointFormatStyle<Double>, unit: String = "", frames: [CGImage]?,
@@ -1331,11 +1360,10 @@ private struct ThumbnailStrip: View {
         }
         .opacity(isEnabled ? 1 : 0.5)
         .focusable(interactions: .activate)
-        .focused($isFocused)
         // Option with an arrow key: to the next mark, or the one before.
         .onKeyPress(keys: [.leftArrow, .rightArrow]) { press in
             guard press.modifiers.contains(.option) else { return .ignored }
-            mark(after: value, upward: press.key == .rightArrow)?.choose()
+            chooseMark(upward: press.key == .rightArrow)
             return .handled
         }
         .onMoveCommand { direction in
@@ -1351,7 +1379,7 @@ private struct ThumbnailStrip: View {
             SliderElement(title: title, value: value, range: range, valueText: valueText,
                           set: { value = range.stepped($0, by: step) },
                           move: { moveOneStep(upward: $0) },
-                          focus: { isFocused = true })
+                          jump: chooseMark)
                 .accessibilityActions {
                     // One for each thing a mark stands for, so each says what it is: those a dot
                     // shares choose the same dot.
@@ -1375,10 +1403,11 @@ private struct ThumbnailStrip: View {
         value = range.stepped(value + (upward ? step : -step), by: step)
     }
 
-    /// The nearest mark above `value`, or below it, past the one it's on.
-    private func mark(after value: Double, upward: Bool) -> Mark? {
+    /// Chooses the nearest mark above the value, or below it, past the one it's on.
+    private func chooseMark(upward: Bool) {
         let ahead = marks.filter { !$0.isOn && (upward ? $0.value > value : $0.value < value) }
-        return upward ? ahead.min { $0.value < $1.value } : ahead.max { $0.value < $1.value }
+        let next = upward ? ahead.min { $0.value < $1.value } : ahead.max { $0.value < $1.value }
+        next?.choose()
     }
 
     /// The mark whose dot is nearest `x`, within ``dotReach``.

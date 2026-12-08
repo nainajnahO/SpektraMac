@@ -34,9 +34,9 @@ struct ExposureStripTests {
 extension PhotoModelTests {
     /// The settings from the keyboard, with the focus put on a control as Full Keyboard Access puts
     /// it (#357): on the AppKit element that stands in for the control (``SliderElement``), which
-    /// hands it to the control, as Full Keyboard Access moves its own focus, not SwiftUI's. On the
-    /// Exposure strip, Option with an arrow key puts the exposure on the next mark, or the one before;
-    /// its value says the mark it's on, and VoiceOver's actions what each mark meters.
+    /// takes the control's keys itself, whether Keyboard navigation is on or not. On the Exposure
+    /// strip, Option with an arrow key puts the exposure on the next mark, or the one before; its
+    /// value says the mark it's on, and VoiceOver's actions what each mark meters.
     ///
     /// The settings panel is in a window of the test's own, with a model of the test's own. It's a
     /// suite in ``PhotoModelTests``, as ``EvaluationTests`` is, so that its photo opens in turn with
@@ -94,28 +94,46 @@ extension PhotoModelTests {
         }
 
         /// A slider takes the focus as the strip does: its arrow keys move it to the next line of its
-        /// ruler.
+        /// ruler, and Return opens its typing box, whose field takes the focus.
         @Test(.tags(.logic)) func sliderTakesTheFocus() async throws {
             try await show(.print)
             try await focus(try element("Amount"))
             let before = model.controls.glareAmount
             try press(.right)
             try await until { model.controls.glareAmount > before }
+            try press(.return)
+            try await until { window.firstResponder is NSText }
         }
 
         // MARK: Helpers
 
+        /// A key as the keyboard sends it: its code, its characters, and the flags an arrow key carries.
         private enum Key {
-            case left, right
+            case left, right, `return`
 
-            var code: UInt16 { self == .left ? 123 : 124 }
-            var character: Int { self == .left ? NSLeftArrowFunctionKey : NSRightArrowFunctionKey }
+            var code: UInt16 {
+                switch self {
+                case .left: 123
+                case .right: 124
+                case .return: 36
+                }
+            }
+
+            var characters: String {
+                switch self {
+                case .left: "\u{F702}"
+                case .right: "\u{F703}"
+                case .return: "\r"
+                }
+            }
+
+            var flags: NSEvent.ModifierFlags { self == .return ? [] : [.numericPad, .function] }
         }
 
         /// Presses `key` in the window as the keyboard does, with Option if `option`.
         private func press(_ key: Key, option: Bool = false) throws {
-            let characters = String(Character(try #require(UnicodeScalar(key.character))))
-            let flags: NSEvent.ModifierFlags = option ? [.option, .numericPad, .function] : [.numericPad, .function]
+            let characters = key.characters
+            let flags = option ? key.flags.union(.option) : key.flags
             let event = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags,
                                                       timestamp: ProcessInfo.processInfo.systemUptime,
                                                       windowNumber: window.windowNumber, context: nil, characters: characters,
@@ -123,11 +141,10 @@ extension PhotoModelTests {
             window.sendEvent(event)
         }
 
-        /// Puts the focus on `element` as Full Keyboard Access does, once it's there: the control
-        /// takes it in SwiftUI's next update, and keys pressed before go to the window.
+        /// Puts the focus on `element` as Full Keyboard Access does: it takes the keyboard focus.
         private func focus(_ element: SliderElement.Element) async throws {
             element.setAccessibilityFocused(true)
-            try await until { window.firstResponder === window.contentView }
+            try await until { window.firstResponder === element }
         }
 
         /// Asks for the panel's accessibility elements, as an assistive app does: SwiftUI makes them,
