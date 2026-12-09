@@ -212,9 +212,9 @@ in `PhotoModelTests`, so that the two take turns rather than open photos side by
 A change can look wrong without failing a test, so the app's tests also draw each of its views, in light and in dark
 mode, and compare each picture, pixel for pixel, with the one approved for it in `AppTests/Approved`
 ([`AppTests/PictureTests.swift`](AppTests/PictureTests.swift)): the window with no photo, with a photo, and in crop
-mode; the settings panel on each tab; the strip with three photos; and the Log window. They take about 25 seconds. A
-point's change of padding fails them, and so does a change to the simulation that shows in their photos, which are
-generated gradients.
+mode; the settings panel on each tab; the strip with three photos; the Log window; and the Settings window. They take
+about 25 seconds. A point's change of padding fails them, and so does a change to the simulation that shows in their
+photos, which are generated gradients.
 
 Each view is drawn off-screen, on its own, with its appearance set on it, so the pictures are the same whatever your
 Mac's appearance or the time of day. That has its limits:
@@ -257,7 +257,7 @@ rather than the code.
 The Slow plan runs the UI tests, in `UITests/`. They drive the app as a person does, through its accessibility tree:
 whether a control is greyed out, what a menu item says, how a Reset arrow looks enabled and disabled, and Xcode's
 accessibility audit (`performAccessibilityAudit()`) of the main window with each settings tab showing, with the
-exposure off a mark, and of the Log window, in light and in dark mode. Any audit finding fails the test.
+exposure off a mark, and of the Log and Settings windows, in light and in dark mode. Any audit finding fails the test.
 
 They also press every control. `testPressingEveryItemOfTheFirstMenus` and `testPressingEveryItemOfTheOtherMenus` walk
 the menu bar, with three photos open, and `testPressingEveryButton` the main window's buttons, switches, segments,

@@ -45,11 +45,12 @@ extension PhotoModelTests {
 
         // MARK: The states
 
-        /// The window with no photo, and the Log window, whose messages are none yet: each has the time
-        /// it was written, which a picture can't hold still.
+        /// The window with no photo, the Log window, whose messages are none yet: each has the time
+        /// it was written, which a picture can't hold still; and the Settings window (#363).
         @Test(.tags(.picture)) func withoutAPhoto() async throws {
             try await expectApproved(ContentView(), named: "empty", width: 1100, height: 760)
             try await expectApproved(LogView(), named: "log", width: 420, height: 480)
+            try await expectApproved(SettingsWindow(), named: "app-settings", width: 440, height: 200)
         }
 
         /// A photo open, its settings on each tab, and crop mode. The window shows the Film tab: the tab

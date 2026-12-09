@@ -210,6 +210,66 @@ final class PhotoModelTests {
         #expect(!undoManager.canUndo && !undoManager.canRedo)
     }
 
+    /// A photo opens at the reading of the mark Settings chooses, As shot's 0 unless it's
+    /// Centre-weighted, which the app's defaults keep, and the Exposure group's Reset puts it back
+    /// there (#363).
+    @Test(.tags(.logic)) func photoOpensAtTheStartingExposure() async throws {
+        let model = try await makeModel()
+        #expect(model.startingExposure == .asShot)
+        model.startingExposure = .centreWeighted
+        #expect(defaults.integer(forKey: "startingExposure") == MeteringMark.centreWeighted.rawValue)
+        model.canvasLongSide = 400
+        model.open(try photo(named: "Photo.jpg", width: 1200, height: 800))
+        try await until { model.photo != nil }
+        let reading = try #require(model.photo?.metering.ev[MeteringMark.centreWeighted.rawValue])
+        // The gradient meters away from as shot, so the two starts differ.
+        #expect(abs(reading) >= 0.1)
+        #expect(model.exposureEV == reading)
+        #expect(model.isAtDefaults(.exposure))
+        model.exposureEV = reading + 1
+        #expect(!model.isAtDefaults(.exposure))
+        model.reset(.exposure)
+        #expect(model.exposureEV == reading)
+    }
+
+    /// An exposure on a mark's dot moves with that mark's reading as a crop meters the photo again,
+    /// in the crop's undo step, whose Undo puts both back; set by hand, off the dots, it stays (#363).
+    @Test(.tags(.logic)) func exposureOnADotFollowsItThroughACrop() async throws {
+        let model = try await makeModel()
+        model.startingExposure = .centreWeighted
+        let undoManager = UndoManager()
+        undoManager.groupsByEvent = false
+        model.undoManager = undoManager
+        model.canvasLongSide = 400
+        model.open(try photo(named: "Photo.jpg", width: 1200, height: 800))
+        try await until { model.photo != nil }
+        let whole = try #require(model.photo?.metering.ev[MeteringMark.centreWeighted.rawValue])
+        #expect(model.exposureEV == whole)
+        /// Crops to the gradient's dark blue corner, at the bottom left, which meters far from all of it.
+        func cropToTheDarkCorner() async throws {
+            let start = model.log.count
+            model.beginCropping()
+            model.cropSelection = CGRect(x: 0, y: 600, width: 300, height: 200)
+            event(undoManager) { model.endCropping() }
+            try await until { messages(of: model, since: start).contains { $0.hasPrefix("Cropped") } }
+        }
+
+        try await cropToTheDarkCorner()
+        let cropped = try #require(model.photo?.metering.ev[MeteringMark.centreWeighted.rawValue])
+        #expect(abs(cropped - whole) >= 0.1)
+        #expect(model.exposureEV == cropped)
+        #expect(undoManager.undoActionName == "Crop")
+
+        let undone = model.log.count
+        undoManager.undo()
+        try await until { messages(of: model, since: undone).contains { $0.hasPrefix("Showed all of") } }
+        #expect(model.exposureEV == whole)
+
+        event(undoManager) { model.exposureEV = whole + 1 }
+        try await cropToTheDarkCorner()
+        #expect(model.exposureEV == whole + 1)
+    }
+
     /// Settings saved while the exposure was a control have an `exposureEV` key (#377). The last
     /// settings, a film's saved defaults and a preset written then still open, to the same look,
     /// and leave the exposure the photo's.
