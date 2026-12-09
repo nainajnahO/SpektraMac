@@ -107,7 +107,8 @@ look through films before choosing one. Closing the menu without choosing puts t
 
 **VoiceOver and Increase Contrast.** VoiceOver reads each group's name and whether it's open, and each slider's and
 strip's value with its unit. It describes the photo and the tone graph, each as one item. On the Exposure strip,
-VoiceOver's actions (VO-Command-Space) go to each metering mark, as a click on its dot does. With **Increase Contrast** (System Settings ›
+VoiceOver's actions (VO-Command-Space) go to each metering mark, as a click on its dot does, and say what it meters;
+the strip's value says the mark the exposure is on, such as "+0.3 EV, on Faces". With **Increase Contrast** (System Settings ›
 Accessibility › Display), the sliders' fill and value line are stronger.
 
 **Undo.** **Edit › Undo** (⌘Z) takes back the last change to the settings, and **Edit › Redo** (⇧⌘Z) makes it again. A
@@ -191,8 +192,10 @@ stops over.
 
 The dots under the strip are **metering marks**: the exposure each way of metering gives this photo. Point at a dot
 and a bubble opens under it with the mark's symbol, its name and what it meters, and the area it meters is tinted
-pink. Click the dot to put the exposure there. A dot is in the accent colour while the exposure is on it.
-Apple's Vision finds the faces, people and objects when the photo opens.
+pink. Click the dot to put the exposure there. A dot is in the accent colour while the exposure is on it, and with
+**Differentiate Without Colour** (System Settings › Accessibility › Display) it has a ring round it too. With Full
+Keyboard Access, ⌥← and ⌥→ put the exposure on the mark before or after it. Apple's Vision finds the faces, people
+and objects when the photo opens.
 
 Marks that read the same, or so nearly that their dots would almost touch, share one dot, at the middle of their
 readings (their mean). Its bubble lists each of them. When As shot is one of them, the dot is on As shot instead, so a
@@ -453,6 +456,7 @@ The exposure is the Exposure slider's offset.
 | Zoom in, out, to fit | ⌘+, ⌘−, ⌘0 |
 | Show the original | M |
 | Previous, next photo | ⌘[, ⌘] (or ←, → on the photo) |
+| Previous, next metering mark | ⌥←, ⌥→ on the Exposure strip |
 | Crop, and keep the crop | ⌘K, or C |
 | Leave crop mode with the photo as it was | Esc |
 | Rotate left, right | ⌘L, ⌘R |

@@ -631,12 +631,12 @@ private struct ChoiceMenu<Value: Hashable>: NSViewRepresentable {
 }
 
 /// The exposure, in stops over the photo as shot, where each photo opens. Its dots are where each
-/// way of metering puts it for this photo (``MeteringMark``): a click on one puts the exposure
-/// there. A dot is in the accent colour while the exposure is on it. With the pointer on a dot, a
-/// bubble says what its mark meters, and the canvas tints the region it meters. As a drag passes a
-/// dot, the trackpad clicks. Marks whose dots would be less than a dot apart share one, at the mean
-/// of their readings, whose bubble has each; at As shot's, if it's one of them, so a photo opens on
-/// its dot (#364).
+/// way of metering puts it for this photo (``MeteringMark``): a click on one, Option with an arrow
+/// key or VoiceOver's actions put the exposure there. A dot is in the accent colour while the
+/// exposure is on it. With the pointer on a dot, a bubble says what its mark meters, and the
+/// canvas tints the region it meters. As a drag passes a dot, the trackpad clicks. Marks whose
+/// dots would be less than a dot apart share one, at the mean of their readings, whose bubble has
+/// each; at As shot's, if it's one of them, so a photo opens on its dot (#364).
 struct ExposureStrip: View {
     @Environment(PhotoModel.self) private var model
     /// The strip's width, for how near two readings put their dots.
@@ -928,8 +928,8 @@ private struct ValueSlider: View {
         .background {
             SliderElement(title: title, value: value, range: range, valueText: valueText,
                           set: { value = range.stepped($0, by: step) },
-                          move: { moveOneLine(upward: $0, on: ruler) })
-                .accessibilityAction(named: "Type Value", startTyping)
+                          move: { moveOneLine(upward: $0, on: ruler) },
+                          activate: startTyping, actions: [("Type Value", startTyping)])
         }
         // Over the bar rather than in it: outside what accessibility hides, and out of the drag's way.
         .overlay(alignment: .trailing) {
@@ -1073,9 +1073,11 @@ private struct HeldDrag: ViewModifier {
 /// it: a slider, horizontal or upright, reading the value as the control shows it. VoiceOver's
 /// increment and decrement move it as the arrow keys do, a slider a line and a strip a step; an
 /// assistive app that sets the value, such as Voice Control, sets it to the nearest step, as typing
-/// or a drag does. An AppKit view, as SwiftUI can't give an element an orientation: its stand-in, a
-/// `Slider` in `accessibilityRepresentation`, has none, and assistive apps and XCUITest's
-/// `adjust(toNormalizedSliderPosition:)` need it to know which way the slider runs (#317, #339).
+/// or a drag does. Full Keyboard Access moving onto it gives it the keyboard focus, and it takes the
+/// control's keys, and has its actions, itself (#357). An AppKit view, as SwiftUI can't give an
+/// element an orientation: its stand-in, a `Slider` in `accessibilityRepresentation`, has none, and
+/// assistive apps and XCUITest's `adjust(toNormalizedSliderPosition:)` need it to know which way the
+/// slider runs (#317, #339).
 struct SliderElement: NSViewRepresentable {
     let title: String
     let value: Double
@@ -1084,6 +1086,16 @@ struct SliderElement: NSViewRepresentable {
     let set: (Double) -> Void
     let move: (_ upward: Bool) -> Void
     var orientation = NSAccessibilityOrientation.horizontal
+    /// Option with an arrow key: a strip's next mark, or the one before.
+    var jump: ((_ upward: Bool) -> Void)?
+    /// Return: a slider's typing box.
+    var activate: (() -> Void)?
+    /// What VoiceOver's actions list: a slider's Type Value, or a strip's marks.
+    var actions: [(name: String, perform: () -> Void)] = []
+
+    /// Whether the control has keys of its own, which the element takes as Full Keyboard Access
+    /// moves onto it (#357).
+    private var hasKeys: Bool { jump != nil || activate != nil }
 
     func makeNSView(context: Context) -> Element { Element() }
 
@@ -1113,6 +1125,48 @@ struct SliderElement: NSViewRepresentable {
         override func accessibilityMaxValue() -> Any? { slider?.range.upperBound }
         override func isAccessibilityEnabled() -> Bool { isEnabled }
 
+        // Full Keyboard Access moves its focus by setting this element's, not SwiftUI's, and SwiftUI
+        // gives the control the keyboard focus only while Keyboard navigation is on: the element
+        // takes the keyboard focus, and the control's keys, itself.
+        override func setAccessibilityFocused(_ focused: Bool) {
+            if focused, slider?.hasKeys == true {
+                window?.makeFirstResponder(self)
+            }
+        }
+
+        override func isAccessibilitySelectorAllowed(_ selector: Selector) -> Bool {
+            if selector == #selector(setAccessibilityFocused(_:)) {
+                return slider?.hasKeys == true
+            }
+            return super.isAccessibilitySelectorAllowed(selector)
+        }
+
+        override var acceptsFirstResponder: Bool { slider?.hasKeys == true }
+        // Out of Tab's way: with Keyboard navigation on, Tab gives the control itself the focus.
+        override var canBecomeKeyView: Bool { false }
+
+        // The control's keys, as SwiftUI handles them on it: the arrow keys move it, Option with
+        // them jumps, and Return activates it.
+        override func keyDown(with event: NSEvent) {
+            guard isEnabled, let slider else { return super.keyDown(with: event) }
+            switch event.specialKey {
+            case .leftArrow?, .rightArrow?:
+                let upward = event.specialKey == .rightArrow
+                if !event.modifierFlags.contains(.option) {
+                    slider.move(upward)
+                } else if let jump = slider.jump {
+                    jump(upward)
+                } else {
+                    super.keyDown(with: event)
+                }
+            case .carriageReturn?, .enter?:
+                guard let activate = slider.activate else { return super.keyDown(with: event) }
+                activate()
+            default:
+                super.keyDown(with: event)
+            }
+        }
+
         override func setAccessibilityValue(_ value: Any?) {
             guard isEnabled, let number = value as? NSNumber else { return }
             slider?.set(number.doubleValue)
@@ -1120,6 +1174,16 @@ struct SliderElement: NSViewRepresentable {
 
         override func accessibilityPerformIncrement() -> Bool { perform { $0.move(true) } }
         override func accessibilityPerformDecrement() -> Bool { perform { $0.move(false) } }
+
+        // The element's own, as SwiftUI gives a view's actions to it only while an assistive app is
+        // running: without one, such as in the app tests, it would have none.
+        override func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
+            slider?.actions.map { action in
+                NSAccessibilityCustomAction(name: action.name) { [weak self] in
+                    self?.perform { _ in action.perform() } ?? false
+                }
+            }
+        }
 
         private func perform(_ action: (SliderElement) -> Void) -> Bool {
             guard isEnabled, let slider else { return false }
@@ -1159,10 +1223,12 @@ struct DotBubble: View {
 /// (``Controls/Strip``), with a line at the value; `marks` are dots under it, each with a bubble
 /// (a popover) under the pointer. As in Photos, the value itself shows on the control's bar under
 /// Options. Clicking or dragging along it sets the value there, and clicking a dot chooses its
-/// mark; with Full Keyboard Access the arrow keys step it. Accessibility finds an AppKit slider in
-/// its place (``SliderElement``), reading the value in `format` and `unit`, with an action to choose
-/// each mark, as a click on its dot does. Drawn here, as Photos' strip isn't one of SwiftUI's or
-/// AppKit's controls.
+/// mark; with Full Keyboard Access the arrow keys step it, and Option with them chooses the next
+/// mark or the one before (#357). Accessibility finds an AppKit slider in its place
+/// (``SliderElement``), reading the value in `format` and `unit`, and the mark it's on, with an
+/// action for each thing a mark stands for, saying what it is, to choose the mark as a click on
+/// its dot does. With Differentiate Without Colour, a ring marks the dot the value is on, as well
+/// as its colour. Drawn here, as Photos' strip isn't one of SwiftUI's or AppKit's controls.
 private struct ThumbnailStrip: View {
     /// A dot under the strip, at `value`.
     struct Mark {
@@ -1191,6 +1257,7 @@ private struct ThumbnailStrip: View {
     let hold: ControlHold
     @State private var width: CGFloat = 0
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColour
 
     init(_ title: String, value: Binding<Double>, in range: ClosedRange<Double>, step: Double,
          format: FloatingPointFormatStyle<Double>, unit: String = "", frames: [CGImage]?,
@@ -1209,6 +1276,9 @@ private struct ThumbnailStrip: View {
 
     /// A dot's width, in points: 6 under the pointer.
     static let dotSize: CGFloat = 4
+    /// The width of the ring round the dot the value is on, with Differentiate Without Colour: a
+    /// point clear of the dot under the pointer.
+    private static let ringSize: CGFloat = 10
     /// How far from a dot, in points, a click still lands on it: about a third of a stop, where the
     /// dots alone are ``dotSize`` across.
     private static let dotReach: CGFloat = 8
@@ -1254,6 +1324,12 @@ private struct ThumbnailStrip: View {
                         let size = mark.value == hoveredMark ? Self.dotSize + 2 : Self.dotSize
                         Circle().fill(mark.isOn ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
                             .frame(width: size, height: size)
+                            .background {
+                                if mark.isOn && differentiateWithoutColour {
+                                    Circle().strokeBorder(.tint, lineWidth: 1)
+                                        .frame(width: Self.ringSize, height: Self.ringSize)
+                                }
+                            }
                             // As tall as the row reaches, so the bubble hangs from below where the
                             // pointer can be on the dot: under the pointer, it would take the hover
                             // away from the dot, and close.
@@ -1295,6 +1371,12 @@ private struct ThumbnailStrip: View {
         }
         .opacity(isEnabled ? 1 : 0.5)
         .focusable(interactions: .activate)
+        // Option with an arrow key: to the next mark, or the one before.
+        .onKeyPress(keys: [.leftArrow, .rightArrow]) { press in
+            guard press.modifiers.contains(.option) else { return .ignored }
+            chooseMark(upward: press.key == .rightArrow)
+            return .handled
+        }
         .onMoveCommand { direction in
             switch direction {
             case .left: moveOneStep(upward: false)
@@ -1305,20 +1387,34 @@ private struct ThumbnailStrip: View {
         // Accessibility finds the AppKit slider behind it instead.
         .accessibilityHidden(true)
         .background {
-            SliderElement(title: title, value: value, range: range,
-                          valueText: unit.isEmpty ? value.formatted(format) : "\(value.formatted(format)) \(unit)",
+            SliderElement(title: title, value: value, range: range, valueText: valueText,
                           set: { value = range.stepped($0, by: step) },
-                          move: { moveOneStep(upward: $0) })
-                .accessibilityActions {
-                    ForEach(marks, id: \.value) { mark in
-                        Button(mark.name, action: mark.choose)
-                    }
-                }
+                          move: { moveOneStep(upward: $0) },
+                          jump: chooseMark,
+                          // One for each thing a mark stands for, so each says what it is: those a
+                          // dot shares choose the same dot.
+                          actions: marks.flatMap { mark in
+                              mark.items.map { item in (name: "\(item.name), \(item.about)", perform: mark.choose) }
+                          })
         }
+    }
+
+    /// The value as the control shows it, with the mark it's on: "+0.3 EV, on Faces".
+    private var valueText: String {
+        let shown = unit.isEmpty ? value.formatted(format) : "\(value.formatted(format)) \(unit)"
+        guard let on = marks.first(where: \.isOn) else { return shown }
+        return "\(shown), on \(on.name)"
     }
 
     private func moveOneStep(upward: Bool) {
         value = range.stepped(value + (upward ? step : -step), by: step)
+    }
+
+    /// Chooses the nearest mark above the value, or below it, past the one it's on.
+    private func chooseMark(upward: Bool) {
+        let ahead = marks.filter { !$0.isOn && (upward ? $0.value > value : $0.value < value) }
+        let next = upward ? ahead.min { $0.value < $1.value } : ahead.max { $0.value < $1.value }
+        next?.choose()
     }
 
     /// The mark whose dot is nearest `x`, within ``dotReach``.
