@@ -405,6 +405,13 @@ copyright. It also records the edit:
 - **Keywords:** the film, the paper and SpektraMac, after the photo's own.
 - **XMP:** every setting, under `spektramac:`.
 
+**Save Back to Original** (⌥⌘S) renders the photo the same way and writes it over the file it was opened from, in
+that file's format. It's for a TIFF or PNG another app gave SpektraMac to edit, such as Capture One's **Edit With**,
+which shows the change once the file is saved (see [With Capture One](#with-capture-one)). A JPEG, HEIC or RAW
+original is never written over, so the item is greyed out for them. The file then holds the finished photo, not the
+original: opened again, it's a new photo, and the film would go on twice. While the photo stays open, saving it back
+again renders from the original SpektraMac read.
+
 **Share and Copy.** **Share**, under the toolbar's **…** button, sends the finished photo to Messages, Mail, Photos,
 AirDrop and more, and **Edit › Copy** (⌘C) copies it. Each is a JPEG at full resolution with the metadata above, as Save makes
 one, rendered when it's sent, so it can take a few seconds.
@@ -420,6 +427,25 @@ The **Preset** menu keeps settings for later.
   the groups' ↩ buttons return to them. SpektraMac also starts with them if the film is the one it starts with
   (Kodak Portra 400).
 - **Restore Factory Defaults** forgets them and sets everything but the exposure back to SpektraMac's defaults.
+
+**Edit › Copy Look** (⇧⌘C) copies every setting but the exposure, and **Edit › Paste Look** (⇧⌘V) puts them on the
+photo open, as Open Preset does, without a file in between. A photo opened for the first time already takes the look
+of the one before it; Paste Look is for a photo that has a look of its own, from when it was open before. The exposure
+stays the photo's, and Paste Look is one step to undo. The look is also copied as a preset's text: paste it into a
+text editor and save it as a `.json` file for a preset, and Paste Look takes a preset's text copied from one too.
+
+### With Capture One
+
+Capture One can hand a photo to SpektraMac and take the finished one back. The film works on what reached the
+sensor, not on a finished picture, so develop the RAW plainly first: in Capture One's **Base Characteristics**, set
+the **Curve** to **Linear Response**, as its default curve is a tone curve of its own that would go under the
+film's, and leave out contrast, saturation and styles. White balance, lens corrections, crops and spot removal are
+fine.
+
+1. Right-click the photo and choose **Edit With…**. Choose **TIFF**, **16 bit**, a wide-gamut profile such as
+   **ProPhoto RGB** or **Adobe RGB (1998)**, and SpektraMac under **Open With**, then **Edit Variant**. Capture One
+   writes a TIFF variant of the photo and opens it in SpektraMac.
+2. Set its look, and choose **File › Save Back to Original** (⌥⌘S). Capture One shows the variant with the film.
 
 ## Exporting a LUT
 
@@ -442,6 +468,7 @@ The exposure is the Exposure slider's offset.
 |---|---|
 | Open | ⌘O |
 | Save | ⌘S |
+| Save Back to Original | ⌥⌘S |
 | Export LUT | ⇧⌘E |
 | Copy the finished photo | ⌘C |
 | Cancel saving | ⌘. |
@@ -457,6 +484,7 @@ The exposure is the Exposure slider's offset.
 | Leave crop mode with the photo as it was | Esc |
 | Rotate left, right | ⌘L, ⌘R |
 | Log | ⌥⌘L |
+| Copy Look, Paste Look | ⇧⌘C, ⇧⌘V |
 | Open Preset | ⇧⌘O |
 | Save Preset | ⇧⌘S |
 | SpektraMac Help (this guide) | ⌘? |
