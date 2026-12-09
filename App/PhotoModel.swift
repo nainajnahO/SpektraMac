@@ -282,6 +282,7 @@ final class PhotoModel {
         }
         // No value yet until it's first chosen.
         showsThumbnails = defaults.object(forKey: Self.showsThumbnailsKey) as? Bool ?? true
+        startingExposure = MeteringMark(rawValue: defaults.integer(forKey: Self.startingExposureKey)) ?? .asShot
         let making = Task.detached(priority: .userInitiated) { try Engine() }
         makingEngine = making
         // None yet at the first launch.
@@ -355,6 +356,28 @@ final class PhotoModel {
         didSet { defaults.set(showsThumbnails, forKey: Self.showsThumbnailsKey) }
     }
     private static let showsThumbnailsKey = "showsThumbnails"
+    /// The mark whose reading a photo opens at, unless it was changed while open before: As shot
+    /// or Centre-weighted, which Settings chooses (#363). The Exposure reset arrow goes back to it,
+    /// and a dot marks share is at its reading. In the app's defaults: As shot until one's chosen.
+    var startingExposure = MeteringMark.asShot {
+        didSet { defaults.set(startingExposure.rawValue, forKey: Self.startingExposureKey) }
+    }
+    private static let startingExposureKey = "startingExposure"
+
+    /// The exposure a photo metered as `metering` opens at (``startingExposure``).
+    private func startingExposureEV(_ metering: MeteringReadings) -> Double {
+        metering.ev[startingExposure.rawValue] ?? 0
+    }
+
+    /// The mark whose dot the exposure is on, with `metering`'s readings: within half of a drag's
+    /// step of its reading, as ``ExposureStrip`` shows it. ``startingExposure`` first, as a dot
+    /// marks share is at its reading, and otherwise the first of them in ``MeteringMark``'s order.
+    private func markAtExposure(_ metering: MeteringReadings) -> MeteringMark? {
+        let marks = MeteringMark.allCases.filter { mark in
+            metering.ev[mark.rawValue].map { abs(exposureEV - $0) < 0.05 } ?? false
+        }
+        return marks.contains(startingExposure) ? startingExposure : marks.first
+    }
     /// The one of ``photos`` asked for last, which the strip marks: open, still opening, or one
     /// that didn't open, with the photo before it still the open one. The arrow keys go on from
     /// it, so past a photo that can't be opened.
@@ -757,7 +780,8 @@ final class PhotoModel {
     }
 
     /// Opens `url`, one of ``photos``, as it was left if it was changed while open before
-    /// (``leftAs``), and otherwise whole, as shot, with the look of the photo left. Photos chosen
+    /// (``leftAs``), and otherwise whole, at the reading of ``startingExposure``, with the look of
+    /// the photo left. Photos chosen
     /// while others open show in the order chosen: an earlier one still decoding is dropped (a
     /// 16-bit TIFF can take seconds, a JPEG chosen after it a moment), and one the engine is
     /// already opening shows until the later one replaces it. "Opening…" stays until the newest is
@@ -825,7 +849,7 @@ final class PhotoModel {
                     edit = before
                 }
                 keepEdit()
-                edit = leftAs[key]?.edit ?? Edit(controls: controls)
+                edit = leftAs[key]?.edit ?? Edit(controls: controls, exposureEV: startingExposureEV(opened.metering))
                 undoManager?.enableUndoRegistration()
                 // What's held or open goes on with this photo, and undoes to how it opened: not to
                 // the edit of the photo left.
@@ -1335,8 +1359,8 @@ final class PhotoModel {
     }
 
     /// Has the engine frame the photo as `framing` has it, and shows the result: metered again, at
-    /// the exposure it had. The newest of several asked for is the one that shows. Crop mode ends
-    /// with it.
+    /// the exposure it had, or on the dot it was on (``markAtExposure(_:)``). The newest of several
+    /// asked for is the one that shows. Crop mode ends with it.
     private func applyFraming(_ framing: Framing) {
         guard let engine, let photo, framing != askedFraming else {
             isCropping = false
@@ -1364,6 +1388,14 @@ final class PhotoModel {
                 // turned from it where it shows all of that, else nothing.
                 displayImage = displayImage.flatMap { Self.cut($0, framed: shown.framing, to: framing,
                                                                of: shown.wholeBounds.size) }
+                // The exposure on a mark's dot stays on it, read again for what the photo shows now
+                // (#363), as part of this framing's step: its Undo frames the photo back, and that
+                // puts the exposure back on the dot too. Set by hand, it stays where it was.
+                if let mark = markAtExposure(shown.metering), let reading = opened.metering.ev[mark.rawValue] {
+                    undoManager?.disableUndoRegistration()
+                    exposureEV = reading
+                    undoManager?.enableUndoRegistration()
+                }
                 self.photo = Photo(id: shown.id, url: shown.url, key: shown.key, width: opened.width, height: opened.height,
                                    previewWidth: opened.previewWidth, previewHeight: opened.previewHeight,
                                    metering: opened.metering, meteringOverlays: opened.meteringOverlays,
@@ -2103,7 +2135,8 @@ final class PhotoModel {
     /// settings group the change was in unless ``actionName`` names it. Undoing sets the edit,
     /// which registers Redo, as named.
     private func registerUndo(from previous: Edit) {
-        guard let undoManager else { return }
+        // Nor names one: the name would go to the step before, such as a crop's.
+        guard let undoManager, undoManager.isUndoRegistrationEnabled else { return }
         let name = actionName ?? Edit.groupName(changedFrom: previous, to: edit)
         undoManager.registerUndo(withTarget: self) { model in
             model.actionName = name
@@ -2116,15 +2149,20 @@ final class PhotoModel {
     // MARK: Adjustments
 
     /// Whether `adjustment`'s controls are what choosing the film applies, and for the Exposure
-    /// group the exposure as shot too.
+    /// group the exposure the photo opens at too.
     func isAtDefaults(_ adjustment: Controls.Adjustment) -> Bool {
-        edit == edit.resetting(adjustment, to: Edit(controls: resetDefaults(for: controls.film)))
+        edit == edit.resetting(adjustment, to: resetEdit)
     }
 
     /// Returns `adjustment`'s controls to what choosing the film applies, and for the Exposure group
-    /// the exposure to as shot.
+    /// the exposure to where the photo opens (``startingExposure``).
     func reset(_ adjustment: Controls.Adjustment) {
-        edit = edit.resetting(adjustment, to: Edit(controls: resetDefaults(for: controls.film)))
+        edit = edit.resetting(adjustment, to: resetEdit)
+    }
+
+    /// What a Reset button returns its controls to, and the exposure the photo opens at.
+    private var resetEdit: Edit {
+        Edit(controls: resetDefaults(for: controls.film), exposureEV: photo.map { startingExposureEV($0.metering) } ?? 0)
     }
 
     /// What a Reset button returns its controls to: the film's saved defaults, or the app's own.
