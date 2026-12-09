@@ -487,8 +487,9 @@ final class SpektraMacUITests: XCTestCase {
     }
 
     /// File › Save Back to Original writes the render over a 16-bit TIFF handed to the app as Capture
-    /// One's Edit With hands one, from a folder the app may not write of its own: the sandbox lets
-    /// it write the file, as its editor (#371). It's greyed out for a JPEG, which it never writes over.
+    /// One's Edit With hands one, from a folder the app may not write of its own, into the same file:
+    /// Capture One watches the file itself, and a file written beside it and moved over it is a new
+    /// one, the file watched deleted (#371). It's greyed out for a JPEG, which it never writes over.
     @MainActor func testSaveBackWritesOverTheTIFFItWasGiven() throws {
         try launch()
         defer { quit() }
@@ -498,6 +499,7 @@ final class SpektraMacUITests: XCTestCase {
 
         let tiff = try writeImage(named: "Variant.tif", width: 1200, height: 800, bits: 16, type: .tiff)
         let before = try Data(contentsOf: tiff)
+        let file = try FileManager.default.attributesOfItem(atPath: tiff.path(percentEncoded: false))[.systemFileNumber] as? Int
         openInApp([tiff])
         XCTAssert(shows("Variant.tif", within: 30), "the TIFF's window")
         // File › Save Back to Original, by its shortcut.
@@ -516,6 +518,8 @@ final class SpektraMacUITests: XCTestCase {
         XCTAssertEqual(properties[kCGImagePropertyDepth] as? Int, 16)
         let software = (properties[kCGImagePropertyTIFFDictionary] as? [CFString: Any])?[kCGImagePropertyTIFFSoftware] as? String
         XCTAssert(software?.hasPrefix("SpektraMac") == true, "the edit recorded: \(software ?? "no software")")
+        let after = try FileManager.default.attributesOfItem(atPath: tiff.path(percentEncoded: false))[.systemFileNumber] as? Int
+        XCTAssertEqual(after, file, "Variant.tif the same file, not replaced")
         XCTAssertFalse(app.sheets.firstMatch.exists || app.dialogs.firstMatch.exists, "no alert")
     }
 

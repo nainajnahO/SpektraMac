@@ -1821,9 +1821,10 @@ final class PhotoModel {
         render(to: photo.url, as: type, back: true)
     }
 
-    /// Renders the photo at full resolution, as `type`, and writes it to `url`: `back` to the file it
-    /// was opened from, for Save Back. The sandbox lets the app write that file, as it was given it,
-    /// whether by the Open panel or by another app, as Capture One's Edit With gives one.
+    /// Renders the photo at full resolution, as `type`, and writes it to `url`: `back` into the file
+    /// it was opened from, for Save Back, keeping it the same file
+    /// (``CGImage/overwrite(_:as:metadata:record:)``), which the app that handed it over may be
+    /// watching.
     private func render(to url: URL, as type: UTType, back: Bool) {
         guard let engine else { return }
         let (edit, metadata, record) = (edit, metadata, editRecord)
@@ -1844,7 +1845,11 @@ final class PhotoModel {
                 savePhase = "Writing \(url.lastPathComponent)…"
                 let writing = ContinuousClock.now
                 try await Task.detached(priority: .userInitiated) {
-                    try image.write(to: url, as: type, metadata: metadata, record: record)
+                    if back {
+                        try image.overwrite(url, as: type, metadata: metadata, record: record)
+                    } else {
+                        try image.write(to: url, as: type, metadata: metadata, record: record)
+                    }
                 }.value
                 let time = EngineTime(waited: rendering.waited, took: rendering.took + (.now - writing))
                 note("\(saved) \(url.lastPathComponent) \(time.formatted([.seconds, .milliseconds]))")
