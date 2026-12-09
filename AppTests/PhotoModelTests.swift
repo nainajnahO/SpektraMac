@@ -387,11 +387,15 @@ final class PhotoModelTests {
         let model = try await makeModel()
         let first = try photo(named: "First.jpg", width: 6000, height: 4000)
         let second = try photo(named: "Second.jpg", width: 6000, height: 4000)
+        // The second is opened as the first goes to the engine, and the engine starts on the first
+        // only once the second is read too: so it opens the second straight after, before the
+        // first's preview is asked for, however fast or busy the Mac.
+        let held = await hold(try #require(model.engine))
+        defer { held.signal() }
+        model.willOpenInEngine = { [weak model] url in
+            if url == first { model?.open(second) } else { held.signal() }
+        }
         model.open(first)
-        // Long enough for the first to be decoded (Core Image decodes as the engine opens it), not
-        // for the engine to have opened it. Any sooner, and the second replaces it before it opens.
-        try await Task.sleep(for: .milliseconds(50) * Self.slowdown)
-        model.open(second)
         try await until { !model.isLoading && model.log.contains { $0.message.hasPrefix("Rendered preview") } }
         let messages = model.log.map(\.message)
         #expect(messages.contains { $0.hasPrefix("Opened First.jpg") }, "\(messages)")
@@ -415,11 +419,16 @@ final class PhotoModelTests {
         let alone = model.strips
 
         let start = model.log.count
+        // As above: the first goes to the engine, and the engine opens the second straight after.
+        let held = await hold(try #require(model.engine))
+        defer { held.signal() }
+        model.willOpenInEngine = { [weak model] url in
+            if url == first { model?.open(second) } else { held.signal() }
+        }
         model.open(first)
-        try await Task.sleep(for: .milliseconds(50))
-        model.open(second)
         try await until { !model.isLoading && messages(of: model, since: start).contains { $0.contains("thumbnails in") } }
         let opened = messages(of: model, since: start)
+        #expect(opened.contains { $0.hasPrefix("Opened First.jpg") }, "\(opened)")
         let full = opened.filter { $0.hasPrefix("Rendered full resolution") }
         #expect(!full.isEmpty && full.allSatisfy { $0.hasPrefix("Rendered full resolution (1200 × 800)") }, "\(opened)")
         for strip in Controls.Strip.allCases {
@@ -695,14 +704,17 @@ final class PhotoModelTests {
         model.turn(left: 1)
         try await until { messages(of: model, since: start).contains { $0.hasPrefix("Turned") } }
 
+        // Back and on as the second goes to the engine, as with an arrow key held down: the second
+        // opens on the way, and the first, asked for next, is replaced by the third as it's read.
+        model.willOpenInEngine = { [weak model] url in
+            guard url == second, let model else { return }
+            model.willOpenInEngine = nil
+            model.step(by: -1)
+            model.choose(third)
+        }
         model.step(by: 1)
-        // Long enough for the second to reach the engine, as with an arrow key held down, not for
-        // it to have opened: the first, asked for next, waits behind it.
-        try await Task.sleep(for: .milliseconds(50) * Self.slowdown)
-        model.step(by: -1)
-        model.choose(third)
-        #expect(model.selectedPhoto == third)
-        try await until { !model.isLoading }
+        try await until { model.selectedPhoto == third && !model.isLoading }
+        #expect(messages(of: model, since: start).contains { $0.hasPrefix("Opened 2.jpg") })
         #expect(model.photo?.name == "3.jpg" && model.photo?.framing == .whole)
         #expect(model.photo?.width == 3000 && model.photo?.height == 2000)
 
@@ -1149,6 +1161,24 @@ final class PhotoModelTests {
     /// and the engine run 5–10× slower (#322), else 1. Its runtime is loaded only into a build made
     /// with it.
     private static let slowdown = dlsym(dlopen(nil, RTLD_NOW), "__tsan_init") == nil ? 1 : 10
+
+    /// Holds `engine` until the semaphore returned is signalled: from when this returns, the engine
+    /// starts on nothing else, as it does one thing at a time. Signal it once the work the test
+    /// needs in its queue is there (#444).
+    private func hold(_ engine: Engine) async -> DispatchSemaphore {
+        let released = DispatchSemaphore(value: 0)
+        await withCheckedContinuation { holding in
+            Task.detached { await Self.wait(on: engine, until: released, saying: holding) }
+        }
+        return released
+    }
+
+    /// Says through `holding` that it holds `engine`, then holds it until `released` is signalled.
+    private static func wait(on engine: isolated Engine, until released: DispatchSemaphore,
+                             saying holding: CheckedContinuation<Void, Never>) {
+        holding.resume()
+        released.wait()
+    }
 
     private struct TimedOut: Error {}
 
