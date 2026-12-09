@@ -138,6 +138,36 @@ extension CGImage {
     public func write(to url: URL, as type: UTType, metadata: PhotoMetadata?, record: EditRecord) throws {
         guard let destination = CGImageDestinationCreateWithURL(url as CFURL, type.identifier as CFString, 1, nil)
         else { throw EncodeError(url: url) }
+        try finish(destination, as: type, metadata: metadata, record: record, naming: url)
+    }
+
+    /// Writes the image over the file at `url`, as ``write(to:as:metadata:record:)`` encodes it, into
+    /// that file: emptied and written again, the same file, where `write` replaces it with a new one.
+    /// An app that handed the file over and watches it for changes, as Capture One's Edit With
+    /// watches its variant (with `kqueue`, on the file itself), sees its file change, rather than
+    /// deleted (#371). Encoded in memory first, so the file is emptied only once there's all of it to
+    /// write.
+    public func overwrite(_ url: URL, as type: UTType, metadata: PhotoMetadata?, record: EditRecord) throws {
+        let data = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(data, type.identifier as CFString, 1, nil)
+        else { throw EncodeError(url: url) }
+        try finish(destination, as: type, metadata: metadata, record: record, naming: url)
+        let handle = try FileHandle(forWritingTo: url)
+        do {
+            try handle.truncate(atOffset: 0)
+            try handle.write(contentsOf: data as Data)
+            try handle.synchronize()
+        } catch {
+            // The write's error is the one to report, not the close's after it.
+            try? handle.close()
+            throw error
+        }
+        try handle.close()
+    }
+
+    /// Adds the image to `destination` with its records, and writes it, for the file at `url`.
+    private func finish(_ destination: CGImageDestination, as type: UTType, metadata: PhotoMetadata?,
+                        record: EditRecord, naming url: URL) throws {
         var properties = metadata?.properties ?? [:]
         properties[kCGImagePropertyOrientation] = 1
         if type.conforms(to: .jpeg) {
