@@ -177,6 +177,69 @@ final class PhotoModelTests {
         #expect(model.controls == before)
     }
 
+    // MARK: Copy and paste a look
+
+    /// Copy Look puts every setting but the exposure on the pasteboard, as a preset's JSON and as
+    /// its text, and Paste Look sets it on the photo, keeping the photo's exposure, as one step to
+    /// undo named Paste Look (#371).
+    @Test(.tags(.logic)) func pastedLookKeepsThePhotosExposure() async throws {
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name("PhotoModelTests-\(UUID().uuidString)"))
+        defer { pasteboard.releaseGlobally() }
+        let model = try await openedModel(pasteboard: pasteboard)
+        let undoManager = UndoManager()
+        undoManager.groupsByEvent = false
+        model.undoManager = undoManager
+        event(undoManager) {
+            model.controls = model.controls.choosing(film: "kodak_ektar_100", from: model.films)
+            model.controls.grainSize = 0.5
+            model.exposureEV = 1.5
+        }
+        let look = model.controls
+        model.copyLook()
+        #expect(try Controls(preset: #require(pasteboard.data(forType: PhotoModel.lookType))) == look)
+        #expect(try Controls(preset: Data(#require(pasteboard.string(forType: .string)).utf8)) == look)
+
+        event(undoManager) { model.restoreFactoryDefaults() }
+        event(undoManager) { model.exposureEV = -0.7 }
+        #expect(model.controls != look)
+        event(undoManager) { model.pasteLook() }
+        #expect(model.failure == nil)
+        #expect(model.controls == look && model.exposureEV == -0.7)
+        #expect(undoManager.undoActionName == "Paste Look")
+        undoManager.undo()
+        #expect(model.controls != look && model.exposureEV == -0.7)
+    }
+
+    /// Paste Look takes a preset's text copied from a file, as text. Text that isn't a preset is no
+    /// look, and changes nothing with no alert; a look with a film the app doesn't have is refused
+    /// with one (#371).
+    @Test(.tags(.logic)) func pasteLookTakesOnlyALook() async throws {
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name("PhotoModelTests-\(UUID().uuidString)"))
+        defer { pasteboard.releaseGlobally() }
+        let model = try await makeModel(pasteboard: pasteboard)
+        let before = model.controls
+        pasteboard.clearContents()
+        pasteboard.setString("Portra, please", forType: .string)
+        model.pasteLook()
+        #expect(model.failure == nil && model.controls == before)
+
+        var unknown = Controls()
+        unknown.film = "kodak_unknown_100"
+        pasteboard.clearContents()
+        pasteboard.setData(try unknown.preset(), forType: PhotoModel.lookType)
+        model.pasteLook()
+        #expect(model.failure?.title == "Couldn't paste the look.")
+        #expect(model.controls == before)
+
+        var grain = before
+        grain.grainSize = 0.8
+        pasteboard.clearContents()
+        pasteboard.setString(String(decoding: try grain.preset(), as: UTF8.self), forType: .string)
+        model.failure = nil
+        model.pasteLook()
+        #expect(model.failure == nil && model.controls == grain)
+    }
+
     // MARK: Exposure
 
     /// The exposure is the photo's: a film's saved defaults, a preset and Restore Factory Defaults
@@ -1057,16 +1120,16 @@ final class PhotoModelTests {
     // MARK: Helpers
 
     /// A model as the app makes one, once its engine is there, with the tests' settings.
-    private func makeModel() async throws -> PhotoModel {
-        let model = PhotoModel(defaults: defaults, addsToRecentPhotos: false)
+    private func makeModel(pasteboard: NSPasteboard = .general) async throws -> PhotoModel {
+        let model = PhotoModel(defaults: defaults, addsToRecentPhotos: false, pasteboard: pasteboard)
         try await until { !model.films.isEmpty }
         return model
     }
 
     /// A model with a photo open on a canvas smaller than it, once the photo's renders are done:
     /// the preview, the screen-size render and the strips.
-    private func openedModel() async throws -> PhotoModel {
-        let model = try await makeModel()
+    private func openedModel(pasteboard: NSPasteboard = .general) async throws -> PhotoModel {
+        let model = try await makeModel(pasteboard: pasteboard)
         model.canvasLongSide = 400
         model.open(try photo(named: "Photo.jpg", width: 1200, height: 800))
         try await until { model.log.contains { $0.message.contains("thumbnails in") } }

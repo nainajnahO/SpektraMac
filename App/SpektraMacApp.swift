@@ -57,12 +57,27 @@ struct AppCommands: Commands {
             Button("Save…", systemImage: "square.and.arrow.down") { model.save() }
                 .keyboardShortcut("s", modifiers: .command)
                 .disabled(!model.canSave)
+            Button("Save Back to Original", systemImage: "arrow.uturn.backward.square") { model.saveBack() }
+                .keyboardShortcut("s", modifiers: [.command, .option])
+                .disabled(!model.canSaveBack)
             Button("Export LUT…", systemImage: "cube") { model.exportLUT() }
                 .keyboardShortcut("e", modifiers: [.command, .shift])
                 .disabled(!model.canExportLUT)
             Button("Cancel", systemImage: "xmark.circle") { model.cancel() }
                 .keyboardShortcut(".", modifiers: .command)
                 .disabled(!model.canCancel)
+        }
+        // After Edit's Copy and Paste, which copy the finished photo: a look is every setting but the
+        // exposure, and Photos' Copy and Paste Edits have these shortcuts.
+        CommandGroup(after: .pasteboard) {
+            Divider()
+            Group {
+                Button("Copy Look", systemImage: "doc.on.doc") { model.copyLook() }
+                    .keyboardShortcut("c", modifiers: [.command, .shift])
+                Button("Paste Look", systemImage: "doc.on.clipboard") { model.pasteLook() }
+                    .keyboardShortcut("v", modifiers: [.command, .shift])
+            }
+            .disabled(!model.canUsePresets)
         }
         InspectorCommands()
         ViewCommands(model: model)

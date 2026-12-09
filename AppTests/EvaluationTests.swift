@@ -37,12 +37,14 @@ extension PhotoModelTests {
         private let defaults: UserDefaults
         private let model: PhotoModel
         private let window: NSWindow
+        /// Copy Look's, rather than the Mac's own.
+        private let pasteboard = NSPasteboard(name: NSPasteboard.Name("EvaluationTests-\(UUID().uuidString)"))
 
         init() async throws {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             suite = folder.appending(path: "Settings.plist").path
             defaults = try #require(UserDefaults(suiteName: suite))
-            model = PhotoModel(defaults: defaults, addsToRecentPhotos: false)
+            model = PhotoModel(defaults: defaults, addsToRecentPhotos: false, pasteboard: pasteboard)
             let content = NSHostingView(rootView: ContentView().environment(model))
             // The toolbar is the window's, as it is in the app's own window.
             content.sceneBridgingOptions = [.toolbars, .title]
@@ -58,6 +60,7 @@ extension PhotoModelTests {
         isolated deinit {
             Evaluations.areLogged = false
             window.close()
+            pasteboard.releaseGlobally()
             defaults.removePersistentDomain(forName: suite)
             try? FileManager.default.removeItem(at: folder)
         }
@@ -146,6 +149,24 @@ extension PhotoModelTests {
             let undo = try await evaluations { undoManager.undo() } until: { $0.contains(where: isStrips) }
             #expect(!undo.menus && undo.toolbar == 0 && undo.strip == 0, "\(undo)")
             #expect(undo.isAtMost((window: 4, toolbar: 0, settings: 5, strip: 0)), "\(undo)")
+        }
+
+        // MARK: Looks
+
+        /// Copy Look changes nothing on screen, so it evaluates nothing again. Paste Look of another
+        /// look renders a preview and the finished render, as Undo of a slider's change does, within
+        /// Undo's counts, and evaluates none of the menus, the toolbar or the strip (#371).
+        @Test(.tags(.logic)) func copyAndPasteLook() async throws {
+            try await open(1)
+            let copy = try await evaluations { model.copyLook() } until: { $0.contains { $0.hasPrefix("Copied the look") } }
+            #expect(!copy.menus && copy.isAtMost((window: 0, toolbar: 0, settings: 0, strip: 0)), "\(copy)")
+            let before = model.log.count
+            model.controls.grainSize += 0.2
+            try await until { messages(since: before).contains(where: isStrips) }
+            try await settle()
+            let paste = try await evaluations { model.pasteLook() } until: { $0.contains(where: isStrips) }
+            #expect(!paste.menus && paste.toolbar == 0 && paste.strip == 0, "\(paste)")
+            #expect(paste.isAtMost((window: 4, toolbar: 0, settings: 5, strip: 0)), "\(paste)")
         }
 
         // MARK: Counting

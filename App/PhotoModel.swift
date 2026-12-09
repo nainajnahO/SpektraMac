@@ -268,15 +268,20 @@ final class PhotoModel {
     /// The file ``leftAs`` is kept in between launches: the app's is ``editsFile``. Nil keeps the
     /// edits only until the model goes, as the tests have them.
     private let editsFile: URL?
+    /// Where Copy Look puts a look and Paste Look takes it from: the general pasteboard, or one of the
+    /// tests' own.
+    @ObservationIgnored private let pasteboard: NSPasteboard
 
     /// Where the app keeps each photo's edit between launches: in its own Application Support
     /// folder, out of sight as its settings are.
     static let editsFile = URL.applicationSupportDirectory.appending(path: "Edits.json")
 
-    init(defaults: UserDefaults = .standard, addsToRecentPhotos: Bool = true, editsFile: URL? = nil) {
+    init(defaults: UserDefaults = .standard, addsToRecentPhotos: Bool = true, editsFile: URL? = nil,
+         pasteboard: NSPasteboard = .general) {
         self.defaults = defaults
         self.addsToRecentPhotos = addsToRecentPhotos
         self.editsFile = editsFile
+        self.pasteboard = pasteboard
         if let order = defaults.string(forKey: Self.photoOrderKey).flatMap(PhotoOrder.init(rawValue:)) {
             photoOrder = order
         }
@@ -1783,7 +1788,7 @@ final class PhotoModel {
     /// `-[NSFileWrapper setPreferredFilename:]` (from `FileExportOperation.makeFirstFile`), which
     /// aborts the app (macOS 27.2, #291).
     func save() {
-        guard let photo, let engine else { return }
+        guard let photo, engine != nil else { return }
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.jpeg, .tiff, .png]
         panel.showsContentTypes = true
@@ -1792,29 +1797,66 @@ final class PhotoModel {
         panel.directoryURL = Self.homeFolder
         Task {
             guard let url = await destination(from: panel) else { return }
-            let type = UTType(filenameExtension: url.pathExtension) ?? .jpeg
-            let (edit, metadata, record) = (edit, metadata, editRecord)
-            savePhase = "Rendering \(url.lastPathComponent) at full resolution…"
-            saveTask = Task {
-                let saving = signposter.beginInterval("Save", id: signposter.makeSignpostID())
-                defer { signposter.endInterval("Save", saving); savePhase = nil; saveTask = nil }
-                do {
-                    let (image, rendering) = try await EngineTime.measure(on: engine) {
-                        try $0.export(controls: edit.controls, exposureEV: edit.exposureEV, as: type)
-                    }
-                    try Task.checkCancellation()
-                    savePhase = "Writing \(url.lastPathComponent)…"
-                    let writing = ContinuousClock.now
-                    try await Task.detached(priority: .userInitiated) {
-                        try image.write(to: url, as: type, metadata: metadata, record: record)
-                    }.value
-                    let time = EngineTime(waited: rendering.waited, took: rendering.took + (.now - writing))
-                    note("Saved \(url.lastPathComponent) \(time.formatted([.seconds, .milliseconds]))")
-                } catch is CancellationError {
-                    note("Cancelled saving \(url.lastPathComponent)")
-                } catch {
-                    fail("Couldn't save “\(url.lastPathComponent)”", error, alert: true)
+            render(to: url, as: UTType(filenameExtension: url.pathExtension) ?? .jpeg, back: false)
+        }
+    }
+
+    /// The format Save Back writes the open photo's file in: its own, if that's a TIFF or a PNG,
+    /// which hold the render's 16 bits. A JPEG, HEIC or RAW original is never written over.
+    private var saveBackType: UTType? {
+        guard let photo, let type = UTType(filenameExtension: photo.url.pathExtension),
+              !type.conforms(to: .rawImage) else { return nil }
+        return [UTType.tiff, .png].first { type.conforms(to: $0) }
+    }
+
+    var canSaveBack: Bool { canSave && saveBackType != nil }
+
+    /// File › Save Back to Original: renders the photo as Save does and writes it over the file it was
+    /// opened from, in that file's format (#371). It's the round trip of an app that hands SpektraMac
+    /// a TIFF to edit and picks up the change once it's saved over, as Capture One's Edit With does
+    /// and as Photoshop saves. The file then holds the render: opened again, it's a new photo, while
+    /// the photo open goes on rendering from what it read.
+    func saveBack() {
+        guard canSaveBack, let photo, let type = saveBackType else { return }
+        render(to: photo.url, as: type, back: true)
+    }
+
+    /// Renders the photo at full resolution, as `type`, and writes it to `url`: `back` into the file
+    /// it was opened from, for Save Back, keeping it the same file
+    /// (``CGImage/overwrite(_:as:metadata:record:)``), which the app that handed it over may be
+    /// watching.
+    private func render(to url: URL, as type: UTType, back: Bool) {
+        guard let engine else { return }
+        let (edit, metadata, record) = (edit, metadata, editRecord)
+        let saved = back ? "Saved back to" : "Saved"
+        savePhase = "Rendering \(url.lastPathComponent) at full resolution…"
+        saveTask = Task {
+            let saving = signposter.beginInterval("Save", id: signposter.makeSignpostID())
+            defer { signposter.endInterval("Save", saving); savePhase = nil; saveTask = nil }
+            // A photo chosen in the Open panel is security-scoped: one handed over by another app, or
+            // in a folder chosen, isn't, and is written under the access it was read with.
+            let scoped = back && url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            do {
+                let (image, rendering) = try await EngineTime.measure(on: engine) {
+                    try $0.export(controls: edit.controls, exposureEV: edit.exposureEV, as: type)
                 }
+                try Task.checkCancellation()
+                savePhase = "Writing \(url.lastPathComponent)…"
+                let writing = ContinuousClock.now
+                try await Task.detached(priority: .userInitiated) {
+                    if back {
+                        try image.overwrite(url, as: type, metadata: metadata, record: record)
+                    } else {
+                        try image.write(to: url, as: type, metadata: metadata, record: record)
+                    }
+                }.value
+                let time = EngineTime(waited: rendering.waited, took: rendering.took + (.now - writing))
+                note("\(saved) \(url.lastPathComponent) \(time.formatted([.seconds, .milliseconds]))")
+            } catch is CancellationError {
+                note("Cancelled saving \(url.lastPathComponent)")
+            } catch {
+                fail("Couldn't save “\(url.lastPathComponent)”", error, alert: true)
             }
         }
     }
@@ -1972,19 +2014,73 @@ final class PhotoModel {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         do {
-            let preset = try Controls(preset: Data(contentsOf: url))
-            guard knowsStocks(of: preset) else {
-                throw CocoaError(.fileReadCorruptFile, userInfo: [
-                    NSLocalizedDescriptionKey: "Unknown film or paper (\(preset.film), \(preset.paper))",
-                ])
-            }
-            actionName = "Open Preset"
-            controls = checked(preset, from: url.lastPathComponent)
-            actionName = nil
+            try apply(preset: Data(contentsOf: url), from: url.lastPathComponent, as: "Open Preset")
             note("Opened preset \(url.lastPathComponent)")
         } catch {
             fail("Couldn't open the preset", error, alert: true)
         }
+    }
+
+    /// Sets the controls to those of `preset`, from `source`, checked, as one step to undo named
+    /// `action`: the exposure stays the photo's. Throws, changing nothing, if it isn't a preset or has
+    /// a film or a paper the app doesn't.
+    private func apply(preset data: Data, from source: String, as action: String) throws {
+        let preset = try Controls(preset: data)
+        guard knowsStocks(of: preset) else {
+            throw CocoaError(.fileReadCorruptFile, userInfo: [
+                NSLocalizedDescriptionKey: "Unknown film or paper (\(preset.film), \(preset.paper))",
+            ])
+        }
+        actionName = action
+        controls = checked(preset, from: source)
+        actionName = nil
+    }
+
+    // MARK: Copy and paste a look
+
+    /// A look on the pasteboard, as Copy Look puts it there: a preset's JSON.
+    static let lookType = NSPasteboard.PasteboardType("nainajnahO.SpektraMac.look")
+
+    /// Edit › Copy Look: puts the look, every setting but the exposure, on the pasteboard, as a
+    /// preset's JSON, and as text too, which is a preset file's (#371). Paste Look puts it on another
+    /// photo, without a preset file in between.
+    func copyLook() {
+        do {
+            let preset = try controls.preset()
+            pasteboard.clearContents()
+            pasteboard.setData(preset, forType: Self.lookType)
+            pasteboard.setString(String(decoding: preset, as: UTF8.self), forType: .string)
+            note("Copied the look (\(lookName))")
+        } catch {
+            fail("Couldn't copy the look", error, alert: true)
+        }
+    }
+
+    /// Edit › Paste Look: sets the look on the pasteboard, Copy Look's or a preset's text, as Open
+    /// Preset sets one, keeping the photo's exposure, in one step to undo. With no look there, it
+    /// beeps: the menu can't tell what the pasteboard holds until it's chosen.
+    func pasteLook() {
+        var look = pasteboard.data(forType: Self.lookType)
+        // Text is a look if it reads as a preset: other text on the pasteboard isn't one, and isn't
+        // an error.
+        if look == nil, let text = pasteboard.string(forType: .string), (try? Controls(preset: Data(text.utf8))) != nil {
+            look = Data(text.utf8)
+        }
+        guard let look else {
+            NSSound.beep()
+            return
+        }
+        do {
+            try apply(preset: look, from: "the look pasted", as: "Paste Look")
+            note("Pasted the look (\(lookName))")
+        } catch {
+            fail("Couldn't paste the look", error, alert: true)
+        }
+    }
+
+    /// The film, and the paper it's printed on unless it's scanned, for the Log.
+    private var lookName: String {
+        controls.scanFilm ? filmName : "\(filmName) on \(paperName)"
     }
 
     /// Whether `controls`' film and paper are among those the app has.
