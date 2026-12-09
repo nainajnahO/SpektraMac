@@ -634,9 +634,10 @@ private struct ChoiceMenu<Value: Hashable>: NSViewRepresentable {
 /// way of metering puts it for this photo (``MeteringMark``): a click on one puts the exposure
 /// there. A dot is in the accent colour while the exposure is on it. With the pointer on a dot, a
 /// bubble says what its mark meters, and the canvas tints the region it meters. As a drag passes a
-/// dot, the trackpad clicks. Marks whose dots would be less than a dot apart share one, at the mean
-/// of their readings, whose bubble has each; at As shot's, if it's one of them, so a photo opens on
-/// its dot (#364).
+/// dot, the trackpad clicks. Marks whose dots would be less than a dot apart share one, whose bubble
+/// has each, at the reading of the one a photo opens at if it's one of them, so a photo opens on its
+/// dot (#364, #363), and otherwise at the first's: the exposure on a dot is on a mark's reading,
+/// which a crop moves it with.
 struct ExposureStrip: View {
     @Environment(PhotoModel.self) private var model
     /// The strip's width, for how near two readings put their dots.
@@ -653,7 +654,7 @@ struct ExposureStrip: View {
         // which read as one, and a click between them could be for either. Before the strip is
         // measured, only the same reading.
         let nearby = width > 0 ? 2 * ThumbnailStrip.dotSize / width * (range.upperBound - range.lowerBound) : 0
-        let dots = Self.dots(of: readings, within: nearby)
+        let dots = Self.dots(of: readings, within: nearby, leading: model.startingExposure)
         let marks = dots.map { dot in
             // On it within half of a drag's step: a drag stops nearest it there.
             ThumbnailStrip.Mark(items: dot.marks.map { (systemImage: $0.systemImage, name: $0.name, about: $0.about) },
@@ -684,9 +685,9 @@ struct ExposureStrip: View {
         .sign(strategy: .always(includingZero: false))
 
     /// The dots of `readings`: one for each run of readings no more than `nearby` stops from the
-    /// one before, with its marks in ``MeteringMark``'s order. A run's dot is at As shot's reading
-    /// if it has As shot, where a photo opens, and otherwise at their mean.
-    static func dots(of readings: [(mark: MeteringMark, ev: Double)], within nearby: Double)
+    /// one before, with its marks in ``MeteringMark``'s order. A run's dot is at `leading`'s
+    /// reading if it has `leading`, the mark a photo opens at, and otherwise at its first mark's.
+    static func dots(of readings: [(mark: MeteringMark, ev: Double)], within nearby: Double, leading: MeteringMark)
         -> [(marks: [MeteringMark], value: Double)] {
         var runs: [[(mark: MeteringMark, ev: Double)]] = []
         for reading in readings.sorted(by: { $0.ev < $1.ev }) {
@@ -697,10 +698,35 @@ struct ExposureStrip: View {
             }
         }
         return runs.map { run in
-            let mean = run.map(\.ev).reduce(0, +) / Double(run.count)
-            return (marks: run.map(\.mark).sorted { $0.rawValue < $1.rawValue },
-                    value: run.first { $0.mark == .asShot }?.ev ?? mean)
+            let marks = run.sorted { $0.mark.rawValue < $1.mark.rawValue }
+            let lead = marks.first { $0.mark == leading } ?? marks[0]
+            return (marks: marks.map(\.mark), value: lead.ev)
         }
+    }
+}
+
+/// SpektraMac › Settings…: where a photo opens (#363). The look and the exposure are in the main
+/// window's settings, beside the photo.
+struct SettingsWindow: View {
+    @Environment(PhotoModel.self) private var model
+
+    var body: some View {
+        @Bindable var model = model
+        Form {
+            Section {
+                Picker("Photos open at", selection: $model.startingExposure) {
+                    ForEach([MeteringMark.asShot, .centreWeighted], id: \.self) { mark in
+                        Text(mark.name).tag(mark)
+                    }
+                }
+                .pickerStyle(.radioGroup)
+            } footer: {
+                Text("The exposure a photo starts at, the first time it opens: the camera's own, or the reading of a film camera's meter. The Exposure reset arrow goes back to it.")
+            }
+        }
+        .formStyle(.grouped)
+        .frame(width: 440)
+        .fixedSize()
     }
 }
 

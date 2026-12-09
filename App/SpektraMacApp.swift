@@ -30,6 +30,12 @@ struct SpektraMacApp: App {
         .restorationBehavior(AppDelegate.isUITesting ? .disabled : .automatic)
         // Window › Log: the Log has no button in the main window.
         .keyboardShortcut("l", modifiers: [.command, .option])
+
+        // SpektraMac › Settings… (⌘,).
+        Settings {
+            SettingsWindow()
+                .environment(model)
+        }
     }
 }
 
