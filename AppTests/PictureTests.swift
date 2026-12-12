@@ -50,7 +50,7 @@ extension PhotoModelTests {
         @Test(.tags(.picture)) func withoutAPhoto() async throws {
             try await expectApproved(ContentView(), named: "empty", width: 1100, height: 760)
             try await expectApproved(LogView(), named: "log", width: 420, height: 480)
-            try await expectApproved(SettingsWindow(), named: "app-settings", width: 440, height: 200)
+            try await expectApproved(SettingsWindow(), named: "app-settings", width: 440, height: 129)
         }
 
         /// A photo open, its settings on each tab, and crop mode. The window shows the Film tab: the tab

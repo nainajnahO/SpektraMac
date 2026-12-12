@@ -219,11 +219,14 @@ final class PhotoModelTests {
         model.startingExposure = .centreWeighted
         #expect(defaults.integer(forKey: "startingExposure") == MeteringMark.centreWeighted.rawValue)
         model.canvasLongSide = 400
-        model.open(try photo(named: "Photo.jpg", width: 1200, height: 800))
+        // A dark gradient: blue to orange's middle is about mid-grey, where Centre-weighted reads
+        // as shot's 0 within 0.02 EV.
+        let dark = [CGColor(srgbRed: 0.02, green: 0.04, blue: 0.15, alpha: 1), CGColor(srgbRed: 0.45, green: 0.35, blue: 0.1, alpha: 1)]
+        model.open(try photo(named: "Photo.jpg", width: 1200, height: 800, colours: dark))
         try await until { model.photo != nil }
         let reading = try #require(model.photo?.metering.ev[MeteringMark.centreWeighted.rawValue])
-        // The gradient meters away from as shot, so the two starts differ.
-        #expect(abs(reading) >= 0.1)
+        // So the two starts differ.
+        #expect(reading >= 0.5, "\(reading)")
         #expect(model.exposureEV == reading)
         #expect(model.isAtDefaults(.exposure))
         model.exposureEV = reading + 1
@@ -242,7 +245,7 @@ final class PhotoModelTests {
         model.undoManager = undoManager
         model.canvasLongSide = 400
         model.open(try photo(named: "Photo.jpg", width: 1200, height: 800))
-        try await until { model.photo != nil }
+        try await until { model.canCrop }
         let whole = try #require(model.photo?.metering.ev[MeteringMark.centreWeighted.rawValue])
         #expect(model.exposureEV == whole)
         /// Crops to the gradient's dark blue corner, at the bottom left, which meters far from all of it.
