@@ -721,12 +721,17 @@ struct SettingsWindow: View {
                 }
                 .pickerStyle(.radioGroup)
             } footer: {
+                // In the primary colour: the footer's secondary falls short of the audit's contrast in
+                // light mode, as the Log's times did (#341).
                 Text("The exposure a photo starts at, the first time it opens: the camera's own, or the reading of a film camera's meter. The Exposure reset arrow goes back to it.")
+                    .foregroundStyle(.primary)
             }
         }
         .formStyle(.grouped)
         .frame(width: 440)
         .fixedSize()
+        // The window's content: a group to assistive apps, named as the window, as the Log's is.
+        .background(HostingViewName(name: "SpektraMac Settings"))
     }
 }
 
