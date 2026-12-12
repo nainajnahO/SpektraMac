@@ -148,6 +148,18 @@ extension PhotoModelTests {
             #expect(undo.isAtMost((window: 4, toolbar: 0, settings: 5, strip: 0)), "\(undo)")
         }
 
+        // MARK: Settings
+
+        /// Choosing where photos open, in the Settings window: it changes no photo, so it evaluates
+        /// none of the menus, the window, the toolbar or the strip, and renders nothing (#363).
+        @Test(.tags(.logic)) func startingExposure() async throws {
+            try await open(1)
+            let choice = try await evaluations { model.startingExposure = .centreWeighted } until: { _ in true }
+            #expect(!choice.menus && choice.window == 0 && choice.toolbar == 0 && choice.strip == 0, "\(choice)")
+            #expect(choice.isAtMost((window: 0, toolbar: 0, settings: 1, strip: 0)), "\(choice)")
+            #expect(choice.renders.isEmpty, "\(choice.renders)")
+        }
+
         // MARK: Counting
 
         /// What an action made SwiftUI evaluate again, and what the engine rendered.

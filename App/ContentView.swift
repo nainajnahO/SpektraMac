@@ -389,7 +389,7 @@ private struct ShowPicker: View {
 /// inspector's, in an `NSHostingView`, which assistive apps see as a group. It had no name, so
 /// VoiceOver said only "group" and the accessibility audit failed it, and no SwiftUI modifier
 /// reaches it: they name views inside it (#310). AppKit's own label does.
-private struct HostingViewName: NSViewRepresentable {
+struct HostingViewName: NSViewRepresentable {
     let name: String
 
     func makeNSView(context: Context) -> Namer {

@@ -802,6 +802,7 @@ final class SpektraMacUITests: XCTestCase {
             ("Edit › Undo", "z", .command, false), ("Edit › Redo", "z", [.command, .shift], false),
             ("Preset › Open Preset…", "o", [.command, .shift], false), ("Preset › Save Preset…", "s", [.command, .shift], false),
             ("Window › Log", "l", [.command, .option], false),
+            ("SpektraMac › Settings…", ",", .command, false),
         ]
         for shortcut in shortcuts {
             if try putBack(cropping: shortcut.cropping) {
@@ -1173,8 +1174,8 @@ final class SpektraMacUITests: XCTestCase {
     // MARK: Accessibility
 
     /// The accessibility audit (missing labels, contrast, hit areas, clipped text…) of the main window
-    /// with each settings tab showing, and of the Log window, in light mode. Any finding fails the
-    /// test.
+    /// with each settings tab showing, and of the Log and Settings windows, in light mode. Any
+    /// finding fails the test.
     @MainActor func testAccessibilityAuditInLightMode() throws {
         try auditApp(in: "light")
     }
@@ -1322,6 +1323,12 @@ final class SpektraMacUITests: XCTestCase {
         // behind the Log, macOS dims its title and subtitle below the contrast the audit wants, as
         // for any window that isn't key (#315). `performAccessibilityAudit` is the app's alone.
         try audit("Log window", within: app.windows["Log"])
+        // SpektraMac › Settings… (#363): SwiftUI names its window by the scene.
+        app.typeKey(",", modifierFlags: .command)
+        let settings = app.windows["com_apple_SwiftUI_Settings_window"]
+        XCTAssert(settings.waitForExistence(timeout: 5), "the Settings window")
+        Thread.sleep(forTimeInterval: 2)
+        try audit("Settings window", within: settings)
         XCTAssert(findings.isEmpty, "\(findings.count) findings:\n" + findings.joined(separator: "\n"))
     }
 

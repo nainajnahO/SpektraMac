@@ -185,8 +185,10 @@ ratio as fields.
 
 ### Exposure
 
-How much light reaches the film, in stops (EV) over the exposure as shot. Every photo opens at 0, as shot, and
-choosing a film, opening a preset or Restore Factory Defaults leaves the exposure as it is. The strip shows the photo from 4 stops under to 8
+How much light reaches the film, in stops (EV) over the exposure as shot. The first time a photo opens, its
+exposure is on one of its metering marks: **As shot** (0), or **Centre-weighted** if you choose that in
+**SpektraMac › Settings…** (⌘,). The Exposure group's ↩ puts it back there. Choosing a film, opening a preset or
+Restore Factory Defaults leaves the exposure as it is. The strip shows the photo from 4 stops under to 8
 stops over.
 
 The dots under the strip are **metering marks**: the exposure each way of metering gives this photo. Point at a dot
@@ -194,9 +196,12 @@ and a bubble opens under it with the mark's symbol, its name and what it meters,
 pink. Click the dot to put the exposure there. A dot is in the accent colour while the exposure is on it.
 Apple's Vision finds the faces, people and objects when the photo opens.
 
-Marks that read the same, or so nearly that their dots would almost touch, share one dot, at the middle of their
-readings (their mean). Its bubble lists each of them. When As shot is one of them, the dot is on As shot instead, so a
-photo opens with the exposure on its dot.
+Marks that read the same, or so nearly that their dots would almost touch, share one dot. Its bubble lists each of
+them. The dot is on the reading of the mark photos open at, when that's one of them, so a photo opens with the
+exposure on its dot; otherwise it's on the reading of the first of them in the table below.
+
+A crop or a turn meters the photo again, and the marks' readings move with what it shows. An exposure on a dot moves
+with it, so it's still on that dot after Done; one set off the dots stays where it was.
 
 Dragging the strip doesn't stop at the dots. As a drag passes a dot, the trackpad clicks, once for a dot marks share.
 
@@ -457,6 +462,7 @@ The exposure is the Exposure slider's offset.
 | Leave crop mode with the photo as it was | Esc |
 | Rotate left, right | ⌘L, ⌘R |
 | Log | ⌥⌘L |
+| Settings | ⌘, |
 | Open Preset | ⇧⌘O |
 | Save Preset | ⇧⌘S |
 | SpektraMac Help (this guide) | ⌘? |
