@@ -452,8 +452,11 @@ public actor Engine {
     private var screenMemory: (any MTLHeap)?
     /// For renders of the whole photo, where that's larger than its preview: set aside by the first
     /// (its pages become resident as that starts: 2 GB at 12 MP) and kept for the next zoom or save,
-    /// until another photo opens or memory runs low (``releaseFullSizeMemory()``).
+    /// until another photo opens or memory runs low (``releaseFullSizeMemory()``). Set aside by a
+    /// save alone, it goes once the save is rendered (``export(controls:exposureEV:as:)``).
     private var fullSizeMemory: (any MTLHeap)?
+    /// Which memory ``fullSizeMemory`` is, if any, for the tests: the heap can't leave the actor.
+    var fullSizeMemoryID: ObjectIdentifier? { fullSizeMemory.map(ObjectIdentifier.init) }
     /// Says when memory runs low.
     private let memoryPressure: any DispatchSourceMemoryPressure
     /// The live preview's long side. Larger than Spektrafilm's `preview_max_size` (640), which is
@@ -733,8 +736,18 @@ public actor Engine {
     /// (``GPU/image(of:bits:colorSpace:)``). Throws `CancellationError` when the task is cancelled.
     /// At `exposureEV` stops over the photo as shot.
     public func export(controls: Controls, exposureEV: Double = 0, as type: UTType) throws -> CGImage {
-        try gpu.image(of: renderTexture(controls: controls, exposureEV: exposureEV, mode: .export).output, bits: type.conforms(to: .jpeg) ? 8 : 16,
-                      colorSpace: Self.exportColorSpace)
+        // Memory set aside for this render alone goes once it's done, with the steps it kept: kept, it
+        // held 3.2 GB more after a 24 MP save, to make the next save of the photo 0.1 to 0.5 s faster
+        // (#426). Set aside already, for the photo zoomed in, it stays for the next zoomed render.
+        let setAsideHere = fullSizeMemory == nil
+        defer {
+            // None is set aside for a photo no larger than its preview, which renders in the screen's.
+            if setAsideHere && fullSizeMemory != nil {
+                releaseFullSizeMemory()
+            }
+        }
+        return try gpu.image(of: renderTexture(controls: controls, exposureEV: exposureEV, mode: .export).output,
+                             bits: type.conforms(to: .jpeg) ? 8 : 16, colorSpace: Self.exportColorSpace)
     }
 
     /// ``render(controls:mode:)`` for the screen: 8-bit Display P3, no larger than `maxPixels` on its
