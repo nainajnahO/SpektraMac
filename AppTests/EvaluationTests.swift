@@ -104,22 +104,31 @@ extension PhotoModelTests {
 
         // MARK: Photos
 
-        /// Opening photos, two together, so the strip shows. Its rule, each evaluated once at most,
-        /// waits for #390: until then, no more than when the test was written.
+        /// Opening photos, two together, so the strip shows: none of the menus (#390). The window
+        /// twice, as the first photo puts Crop in the toolbar and the second the strip; the settings
+        /// once, for the strips' thumbnails, which come in one change; the strip as it's made and laid
+        /// out. The window's title and the line under it follow what it says (``WindowTitle``), and
+        /// the toolbar's Crop is greyed out until the photo's original arrives (``ContentView/CropToggle``),
+        /// each in a view of its own. Before #390, the menus at each of three changes, and the window
+        /// 7 times.
         @Test(.tags(.logic)) func openingPhotos() async throws {
             let urls = try [photo(1), photo(2)]
             let opening = try await evaluations { model.open(urls) } until: { $0.contains(where: isStrips) }
             // The strip shows, so a test that finds it unevaluated means something.
             #expect(opening.strip >= 1, "\(opening)")
-            #expect(opening.isAtMost((window: 8, toolbar: 0, settings: 4, strip: 3)), "\(opening)")
+            #expect(!opening.menus && opening.isAtMost((window: 2, toolbar: 0, settings: 1, strip: 2)), "\(opening)")
+            #expect(opening.title <= 5 && opening.crop <= 2, "\(opening)")
             #expect(opening.renders.count(where: isPreview) == 1, "\(opening.renders)")
         }
 
-        /// The next of the photos opened together.
+        /// The next of the photos opened together: none of the menus, the window or the toolbar, and
+        /// the settings twice, as the photo opens and for the strips' thumbnails (#390). Before, the
+        /// menus, and the window 6 times.
         @Test(.tags(.logic)) func nextPhoto() async throws {
             try await open(2)
             let next = try await evaluations { model.step(by: 1) } until: { $0.contains(where: isStrips) }
-            #expect(next.isAtMost((window: 7, toolbar: 0, settings: 5, strip: 0)), "\(next)")
+            #expect(!next.menus && next.isAtMost((window: 0, toolbar: 0, settings: 2, strip: 0)), "\(next)")
+            #expect(next.title <= 5 && next.crop <= 3, "\(next)")
         }
 
         // MARK: The window
@@ -213,6 +222,11 @@ extension PhotoModelTests {
             var toolbar: Int { views["ShowPicker", default: 0] + views["MoreButton", default: 0] }
             var settings: Int { views["SettingsPanel", default: 0] }
             var strip: Int { views["PhotoStrip", default: 0] }
+            /// The window's title and the line under it, Edit › Copy's photo and the toolbar's Crop:
+            /// each in a view of its own, so what they show doesn't evaluate the window (#390).
+            var title: Int { views["WindowTitle", default: 0] }
+            var copy: Int { views["CopiesFinishedPhoto", default: 0] }
+            var crop: Int { views["ContentView.CropToggle", default: 0] }
 
             /// Whether the window, the toolbar, the settings panel and the strip were each evaluated
             /// no more than `most` times.
@@ -222,7 +236,7 @@ extension PhotoModelTests {
 
             var description: String {
                 "menus \(menus), window \(window), toolbar \(toolbar), settings \(settings), strip \(strip), "
-                    + "renders \(renders): \(changes)"
+                    + "title \(title), copy \(copy), crop \(crop), renders \(renders): \(changes)"
             }
         }
 

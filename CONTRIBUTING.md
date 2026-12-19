@@ -202,7 +202,9 @@ time, until what the test needs is in its queue.
 settings panel and the photo strip, in the app's `ContentView` in a window of the test's own. Those views log each
 evaluation of their body with SwiftUI's `_logChanges()` while `Evaluations.areLogged` is on, which the tests read back
 from the process's log; the menus count as evaluated when a property of the model they read changes. A held slider's
-step evaluates none of them (#386). Each other action is held to what it evaluated when its test was written: a
+step evaluates none of them (#386), and a photo's opening none of the menus, nor the window but as its toolbar changes
+(#390): the window's title, Edit › Copy's photo and the toolbar's Crop, which change as a photo opens, are views of
+their own, counted apart. Each other action is held to what it evaluated when its test was written: a
 failure names each evaluation and what SwiftUI says changed it. A view of its own that the tests should count logs
 the same way, with `let _ = Evaluations.areLogged ? Self._logChanges() : ()` at the top of its body. They're a suite
 in `PhotoModelTests`, so that the two take turns rather than open photos side by side (#443).
