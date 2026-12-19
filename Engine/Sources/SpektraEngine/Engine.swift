@@ -737,7 +737,7 @@ public actor Engine {
     /// At `exposureEV` stops over the photo as shot.
     public func export(controls: Controls, exposureEV: Double = 0, as type: UTType) throws -> CGImage {
         // Memory set aside for this render alone goes once it's done, with the steps it kept: kept, it
-        // held 3.8 GB more after a 24 MP save, to make the next save of the photo 0.35 to 0.6 s faster
+        // held 3.2 GB more after a 24 MP save, to make the next save of the photo 0.1 to 0.5 s faster
         // (#426). Set aside already, for the photo zoomed in, it stays for the next zoomed render.
         let setAsideHere = fullSizeMemory == nil
         defer {
