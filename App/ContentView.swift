@@ -26,7 +26,10 @@ struct ContentView: View {
     // (``PhotoModel/filmName``, say): they change at every step of a slider, and read here, each
     // step evaluated the toolbar, the inspector and the whole window's layout again, so the photo
     // followed a drag at 8 pictures a second where it can at 30 (#386, and #148 before it). What
-    // shows a control reads it in a view of its own (``ShowPicker``, ``SettingsPanel``).
+    // shows a control reads it in a view of its own (``ShowPicker``, ``SettingsPanel``). Nor does it
+    // read what changes as a photo opens, which evaluated it 7 times an opening: the title and the
+    // line under it, Copy's photo and Crop read it in their own (``WindowTitle``,
+    // ``CopiesFinishedPhoto``, ``CropToggle``), and the toolbar reads ``PhotoModel/hasPhoto`` (#390).
     var body: some View {
         @Bindable var model = model
         let _ = Evaluations.areLogged ? Self._logChanges() : ()
