@@ -138,6 +138,42 @@ extension CGImage {
     public func write(to url: URL, as type: UTType, metadata: PhotoMetadata?, record: EditRecord) throws {
         guard let destination = CGImageDestinationCreateWithURL(url as CFURL, type.identifier as CFString, 1, nil)
         else { throw EncodeError(url: url) }
+        try finish(destination, as: type, metadata: metadata, record: record, naming: url)
+    }
+
+    /// Writes the image over the file at `url`, as ``write(to:as:metadata:record:)`` encodes it, into
+    /// that file: emptied and written again, the same file, where `write` replaces it with a new one.
+    /// An app that handed the file over and watches it for changes, as Capture One's Edit With
+    /// watches its variant (with `kqueue`, on the file itself), sees its file change, rather than
+    /// deleted (#371). Encoded first, so the file is emptied only once there's all of it to write:
+    /// into a file in the app's temporary folder, not into memory, where ImageIO's destination
+    /// (`CGImageDestinationCreateWithData`) kept the whole encoded file after each save, 144 MB for a
+    /// 24 MP, 16-bit TIFF, into a `CFData` or an `NSMutableData` alike.
+    public func overwrite(_ url: URL, as type: UTType, metadata: PhotoMetadata?, record: EditRecord) throws {
+        let encoded = URL.temporaryDirectory.appending(path: UUID().uuidString).appendingPathExtension(url.pathExtension)
+        // Only the app's own temporary file: removing it can't fail the save, and the system empties
+        // the folder in time if it does fail.
+        defer { try? FileManager.default.removeItem(at: encoded) }
+        guard let destination = CGImageDestinationCreateWithURL(encoded as CFURL, type.identifier as CFString, 1, nil)
+        else { throw EncodeError(url: url) }
+        try finish(destination, as: type, metadata: metadata, record: record, naming: url)
+        let data = try Data(contentsOf: encoded, options: .alwaysMapped)
+        let handle = try FileHandle(forWritingTo: url)
+        do {
+            try handle.truncate(atOffset: 0)
+            try handle.write(contentsOf: data)
+            try handle.synchronize()
+        } catch {
+            // The write's error is the one to report, not the close's after it.
+            try? handle.close()
+            throw error
+        }
+        try handle.close()
+    }
+
+    /// Adds the image to `destination` with its records, and writes it, for the file at `url`.
+    private func finish(_ destination: CGImageDestination, as type: UTType, metadata: PhotoMetadata?,
+                        record: EditRecord, naming url: URL) throws {
         var properties = metadata?.properties ?? [:]
         properties[kCGImagePropertyOrientation] = 1
         if type.conforms(to: .jpeg) {
@@ -243,6 +279,9 @@ public struct EditRecord: Sendable {
 /// pixels: orientation, size and colour space.
 public struct PhotoMetadata: @unchecked Sendable {  // immutable property-list values
     let properties: [CFString: Any]
+    /// Whether the file is a rendering SpektraMac wrote: its XMP has the controls of an
+    /// ``EditRecord``. Opened again, the film would go on a second time.
+    public let isRendering: Bool
 
     /// Nil when ImageIO reads no properties from the file.
     public init?(contentsOf url: URL) {
@@ -265,5 +304,7 @@ public struct PhotoMetadata: @unchecked Sendable {  // immutable property-list v
             kept[kCGImagePropertyTIFFDictionary] = tiff.filter { keys.contains($0.key) }
         }
         properties = kept
+        let tags = CGImageSourceCopyMetadataAtIndex(source, 0, nil).flatMap { CGImageMetadataCopyTags($0) as? [CGImageMetadataTag] }
+        isRendering = tags?.contains { CGImageMetadataTagCopyNamespace($0) as String? == EditRecord.namespace } ?? false
     }
 }

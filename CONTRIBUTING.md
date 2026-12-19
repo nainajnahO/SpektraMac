@@ -312,11 +312,11 @@ run began.
 ### What each action costs
 
 `UITests/CostTests.swift`, in the Slow plan, measures what each action costs the app: a step and a drag of the
-exposure strip, opening a photo, the next photo, a settings tab, crop mode and leaving it, and undo. Each runs five
-times under XCTest's `measure(metrics:)`, for the app's CPU time, cycles and instructions (`XCTCPUMetric`), its
-energy as macOS counts it per process (`proc_pid_rusage`, `ri_energy_nj`: the CPU's alone), and its GPU time as the
-GPU's driver counts it per process (what Activity Monitor's GPU column shows). Xcode holds each to its baseline, in
-`SpektraMac.xcodeproj/xcshareddata/xcbaselines`, for the maintainer's MacBook Pro (M1 Pro): an average over the
+exposure strip, opening a photo, the next photo, a settings tab, crop mode and leaving it, undo, and Paste Look. Each
+runs five times under XCTest's `measure(metrics:)`, for the app's CPU time, cycles and instructions (`XCTCPUMetric`),
+its energy as macOS counts it per process (`proc_pid_rusage`, `ri_energy_nj`: the CPU's alone), and its GPU time as
+the GPU's driver counts it per process (what Activity Monitor's GPU column shows). Xcode holds each to its baseline,
+in `SpektraMac.xcodeproj/xcshareddata/xcbaselines`, for the maintainer's MacBook Pro (M1 Pro): an average over the
 baseline by more than its limit fails the test, and so do five iterations spread more than theirs. On another Mac
 there's no baseline, and the tests only report.
 
@@ -350,11 +350,12 @@ way to compare, and don't commit them. The baselines and the idle budgets are gu
 ### How long each action takes
 
 `UITests/TimingTests.swift`, in the Slow plan, times the app's actions: launching it, opening a 24 MP photo to its
-final render, a step of the exposure strip to its preview, the next of eight 24 MP photos, and saving a 24 MP photo.
-The app marks each with an `OSSignposter` interval (`PhotoModel`'s `signposter`), which Instruments shows under Points
-of Interest: Open, from a photo being read to its final render on screen; Preview, from a change to the controls to
-its preview; Save, from the Save panel's Save to the file written. Each test measures its action five times under
-`measure(metrics:)`, against baselines kept and recorded with the cost tests' (What each action costs):
+final render, a step of the exposure strip to its preview, the next of eight 24 MP photos, saving a 24 MP photo, and
+saving one back over the 16-bit TIFF it was opened from. The app marks each with an `OSSignposter` interval
+(`PhotoModel`'s `signposter`), which Instruments shows under Points of Interest: Open, from a photo being read to its
+final render on screen; Preview, from a change to the controls to its preview; Save, from the Save panel's Save to
+the file written. Each test measures its action five times under `measure(metrics:)`, against baselines kept and
+recorded with the cost tests' (What each action costs):
 
 - the interval, from inside the app (`XCTOSSignpostMetric`), or launching to the first frame
   (`XCTApplicationLaunchMetric`);

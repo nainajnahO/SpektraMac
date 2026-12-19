@@ -37,12 +37,14 @@ extension PhotoModelTests {
         private let defaults: UserDefaults
         private let model: PhotoModel
         private let window: NSWindow
+        /// Copy Look's, rather than the Mac's own.
+        private let pasteboard = NSPasteboard(name: NSPasteboard.Name("EvaluationTests-\(UUID().uuidString)"))
 
         init() async throws {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             suite = folder.appending(path: "Settings.plist").path
             defaults = try #require(UserDefaults(suiteName: suite))
-            model = PhotoModel(defaults: defaults, addsToRecentPhotos: false)
+            model = PhotoModel(defaults: defaults, addsToRecentPhotos: false, pasteboard: pasteboard)
             let content = NSHostingView(rootView: ContentView().environment(model))
             // The toolbar is the window's, as it is in the app's own window.
             content.sceneBridgingOptions = [.toolbars, .title]
@@ -58,6 +60,7 @@ extension PhotoModelTests {
         isolated deinit {
             Evaluations.areLogged = false
             window.close()
+            pasteboard.releaseGlobally()
             defaults.removePersistentDomain(forName: suite)
             try? FileManager.default.removeItem(at: folder)
         }
@@ -160,6 +163,40 @@ extension PhotoModelTests {
             #expect(choice.renders.isEmpty, "\(choice.renders)")
         }
 
+        // MARK: Looks
+
+        /// Copy Look changes nothing on screen, so it evaluates nothing again. Paste Look of another
+        /// look renders a preview and the finished render, as Undo of a slider's change does, within
+        /// Undo's counts, and evaluates none of the menus, the toolbar or the strip (#371).
+        @Test(.tags(.logic)) func copyAndPasteLook() async throws {
+            try await open(1)
+            let copy = try await evaluations { model.copyLook() } until: { $0.contains { $0.hasPrefix("Copied the look") } }
+            #expect(!copy.menus && copy.isAtMost((window: 0, toolbar: 0, settings: 0, strip: 0)), "\(copy)")
+            let before = model.log.count
+            model.controls.grainSize += 0.2
+            try await until { messages(since: before).contains(where: isStrips) }
+            try await settle()
+            let paste = try await evaluations { model.pasteLook() } until: { $0.contains(where: isStrips) }
+            #expect(!paste.menus && paste.toolbar == 0 && paste.strip == 0, "\(paste)")
+            #expect(paste.isAtMost((window: 4, toolbar: 0, settings: 5, strip: 0)), "\(paste)")
+        }
+
+        // MARK: Saving
+
+        /// Save Back of the TIFF the photo opened from renders at full resolution, which nothing on
+        /// screen shows: the window's subtitle says what it's doing, and the menus grey out Save while
+        /// it's under way. The window was evaluated 3 times in each of 25 runs, as the subtitle said it
+        /// was rendering, then writing, then what the canvas shows. None of the toolbar, the settings or
+        /// the strip (#371).
+        @Test(.tags(.logic)) func saveBack() async throws {
+            let url = try photo(1, as: .tiff, recorded: false)
+            let before = model.log.count
+            model.open([url])
+            try await until { messages(since: before).contains(where: isStrips) }
+            let saving = try await evaluations { model.saveBack() } until: { $0.contains { $0.hasPrefix("Saved back to") } }
+            #expect(saving.isAtMost((window: 4, toolbar: 0, settings: 0, strip: 0)), "\(saving)")
+        }
+
         // MARK: Counting
 
         /// What an action made SwiftUI evaluate again, and what the engine rendered.
@@ -241,9 +278,10 @@ extension PhotoModelTests {
             try await until { messages(since: before).contains(where: isStrips) }
         }
 
-        /// Photo `number`, of 1200 × 800 in the test's folder: a gradient, a little different for
-        /// each, as a photo's edit is kept by its contents.
-        private func photo(_ number: Int) throws -> URL {
+        /// Photo `number`, of 1200 × 800 in the test's folder, as `type`: a gradient, a little
+        /// different for each, as a photo's edit is kept by its contents. Written as Save writes one,
+        /// `recorded`, or else as a camera or another app does, which Save Back may write over.
+        private func photo(_ number: Int, as type: UTType = .jpeg, recorded: Bool = true) throws -> URL {
             let context = try #require(CGContext(data: nil, width: 1200, height: 800, bitsPerComponent: 8, bytesPerRow: 0,
                                                  space: CGColorSpace(name: CGColorSpace.sRGB)!,
                                                  bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
@@ -251,9 +289,16 @@ extension PhotoModelTests {
             let colours = [CGColor(srgbRed: 0.05, green: 0.1, blue: 0.4, alpha: 1), CGColor(srgbRed: 0.95, green: 0.7, blue: shade, alpha: 1)]
             let gradient = try #require(CGGradient(colorsSpace: nil, colors: colours as CFArray, locations: nil))
             context.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: 1200, y: 800), options: [])
-            let url = folder.appending(path: "\(number).jpg")
-            let record = EditRecord(software: "EvaluationTests", summary: "", keywords: [], controls: Controls())
-            try #require(context.makeImage()).write(to: url, as: .jpeg, metadata: nil, record: record)
+            let url = folder.appending(path: "\(number)").appendingPathExtension(for: type)
+            let image = try #require(context.makeImage())
+            if recorded {
+                let record = EditRecord(software: "EvaluationTests", summary: "", keywords: [], controls: Controls())
+                try image.write(to: url, as: type, metadata: nil, record: record)
+            } else {
+                let destination = try #require(CGImageDestinationCreateWithURL(url as CFURL, type.identifier as CFString, 1, nil))
+                CGImageDestinationAddImage(destination, image, nil)
+                try #require(CGImageDestinationFinalize(destination))
+            }
             return url
         }
 

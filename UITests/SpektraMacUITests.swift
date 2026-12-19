@@ -486,6 +486,56 @@ final class SpektraMacUITests: XCTestCase {
         try expectOpensOrSaysWhy(try writeImage(named: "16-bit.tiff", width: 3000, height: 2000, bits: 16, type: .tiff))
     }
 
+    /// File › Save Back to Original writes the render over a 16-bit TIFF handed to the app as Capture
+    /// One's Edit With hands one, from a folder the app may not write of its own, into the same file:
+    /// Capture One watches the file itself, and a file written beside it and moved over it is a new
+    /// one, the file watched deleted (#371). It's greyed out for a JPEG, which it never writes over.
+    @MainActor func testSaveBackWritesOverTheTIFFItWasGiven() throws {
+        try launch()
+        defer { quit() }
+        app.menuBarItems["File"].click()
+        XCTAssertFalse(app.menuItems["Save Back to Original"].isEnabled, "Save Back for a JPEG")
+        app.typeKey(.escape, modifierFlags: [])
+
+        let tiff = try writeImage(named: "Variant.tif", width: 1200, height: 800, bits: 16, type: .tiff)
+        let before = try Data(contentsOf: tiff)
+        let file = try FileManager.default.attributesOfItem(atPath: tiff.path(percentEncoded: false))[.systemFileNumber] as? Int
+        openInApp([tiff])
+        XCTAssert(shows("Variant.tif", within: 30), "the TIFF's window")
+        // File › Save Back to Original, by its shortcut.
+        app.typeKey("s", modifierFlags: [.command, .option])
+        // Till the file holds the whole render: the app empties it, then writes all of it at once.
+        var saved: [CFString: Any]?
+        let deadline = Date.now + 60
+        while saved == nil && Date.now < deadline {
+            Thread.sleep(forTimeInterval: 0.2)
+            guard let data = try? Data(contentsOf: tiff), data != before,
+                  let source = CGImageSourceCreateWithData(data as CFData, nil), CGImageSourceGetCount(source) == 1 else { continue }
+            saved = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+        }
+        let properties = try XCTUnwrap(saved, "Variant.tif written over")
+        XCTAssertEqual(properties[kCGImagePropertyPixelWidth] as? Int, 1200)
+        XCTAssertEqual(properties[kCGImagePropertyDepth] as? Int, 16)
+        let software = (properties[kCGImagePropertyTIFFDictionary] as? [CFString: Any])?[kCGImagePropertyTIFFSoftware] as? String
+        XCTAssert(software?.hasPrefix("SpektraMac") == true, "the edit recorded: \(software ?? "no software")")
+        let after = try FileManager.default.attributesOfItem(atPath: tiff.path(percentEncoded: false))[.systemFileNumber] as? Int
+        XCTAssertEqual(after, file, "Variant.tif the same file, not replaced")
+        XCTAssertFalse(app.sheets.firstMatch.exists || app.dialogs.firstMatch.exists, "no alert")
+
+        // Handed over again, the file is a rendering: Save Back is greyed out, so the film can't go
+        // on twice. Until the app has read it again, the item is still the photo open's.
+        openInApp([tiff])
+        var enabled = true
+        let reopened = Date.now + 30
+        while enabled && Date.now < reopened {
+            Thread.sleep(forTimeInterval: 0.5)
+            app.menuBarItems["File"].click()
+            enabled = app.menuItems["Save Back to Original"].isEnabled
+            app.typeKey(.escape, modifierFlags: [])
+        }
+        XCTAssertFalse(enabled, "Save Back for the TIFF saved back and opened again")
+    }
+
     @MainActor func testOpeningAGreyscalePhoto() throws {
         try launch()
         defer { quit() }
@@ -608,7 +658,7 @@ final class SpektraMacUITests: XCTestCase {
     }
 
     /// Opens `files` in the app under test, as Finder's Open With does.
-    @MainActor private func openInApp(_ files: [URL]) {
+    @MainActor func openInApp(_ files: [URL]) {
         let built = Bundle.main.bundleURL.deletingLastPathComponent().appending(path: "SpektraMac.app")
         let opened = expectation(description: "Opened \(files.map(\.lastPathComponent))")
         NSWorkspace.shared.open(files, withApplicationAt: built, configuration: NSWorkspace.OpenConfiguration()) { _, error in
@@ -620,8 +670,8 @@ final class SpektraMacUITests: XCTestCase {
 
     /// An image in the test's folder, `width` × `height`, in colour or grey, with `bits` per channel,
     /// as `type`: a gradient from dark blue to light orange.
-    @MainActor private func writeImage(named name: String, width: Int, height: Int, bits: Int = 8, grey: Bool = false,
-                                       type: UTType = .jpeg) throws -> URL {
+    @MainActor func writeImage(named name: String, width: Int, height: Int, bits: Int = 8, grey: Bool = false,
+                               type: UTType = .jpeg) throws -> URL {
         let space = try XCTUnwrap(CGColorSpace(name: grey ? CGColorSpace.genericGrayGamma2_2 : CGColorSpace.sRGB))
         let alpha = grey ? CGImageAlphaInfo.none : CGImageAlphaInfo.noneSkipLast
         let context = try XCTUnwrap(CGContext(data: nil, width: width, height: height, bitsPerComponent: bits, bytesPerRow: 0,
@@ -780,7 +830,8 @@ final class SpektraMacUITests: XCTestCase {
     /// The menus' keyboard shortcuts, each in crop mode or not, as listed, which must change what the
     /// app shows. XCUITest can't read a menu item's shortcut, so they're listed here, from the app's
     /// commands, in an order where each changes something. Not ⌘[ and ⌘], which macOS gives other
-    /// keys on a keyboard without brackets of their own, nor ⌘?, which opens the browser.
+    /// keys on a keyboard without brackets of their own, nor ⌘?, which opens the browser, nor ⌥⌘S,
+    /// Save Back, which needs a TIFF open: `testSaveBackWritesOverTheTIFFItWasGiven` presses it.
     @MainActor func testMenuShortcuts() throws {
         try launch(photos: 3)
         defer { quit() }
@@ -789,6 +840,9 @@ final class SpektraMacUITests: XCTestCase {
         let shortcuts: [(name: String, key: String, modifiers: XCUIElement.KeyModifierFlags, cropping: Bool)] = [
             ("File › Open…", "o", .command, false), ("File › Save…", "s", .command, false),
             ("File › Export LUT…", "e", [.command, .shift], false),
+            // The look copied on Print, pasted back over Film.
+            ("Edit › Copy Look", "c", [.command, .shift], false), ("View › Film", "2", .command, false),
+            ("Edit › Paste Look", "v", [.command, .shift], false),
             ("View › Film", "2", .command, false), ("View › Print", "1", .command, false),
             ("View › Camera Settings", "1", [.command, .option], false), ("View › Print Settings", "3", [.command, .option], false),
             ("View › Film Settings", "2", [.command, .option], false),
@@ -842,6 +896,7 @@ final class SpektraMacUITests: XCTestCase {
     private static let changesNothingToSee: [String: String] = [
         "Preset › Make Default for": "the settings stay as they are; testWhatTheControlsDo checks what it does",
         "Preset › Restore Factory Defaults": "at the factory defaults already, as the walk leaves them",
+        "Edit › Paste Look": "pastes the look Copy Look, just before it, copied from the photo; testMenuShortcuts pastes another",
         "Window › Bring All to Front": "the app's windows are in front already",
         "Window › SpektraMac": "the window is in front already",
         "Window › Fill": "the window fills the screen already, after Zoom",
@@ -1458,7 +1513,7 @@ final class SpektraMacUITests: XCTestCase {
 
     /// A settings group's on/off switch, in its header: a switch, not part of the group's disclosure
     /// triangle (#316). XCUITest finds it among the checkboxes.
-    @MainActor private func toggle(_ group: String) -> XCUIElement? {
+    @MainActor func toggle(_ group: String) -> XCUIElement? {
         XCTAssert(panel.buttons["Reset \(group)"].waitForExistence(timeout: 5), "Reset \(group)")
         let toggle = panel.checkBoxes[group]
         return toggle.exists ? toggle : nil
