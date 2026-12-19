@@ -72,8 +72,8 @@ struct ContentView: View {
                 model.endCropping()
                 return .handled
             }
-            .copyable([model.finishedPhoto].compactMap { $0 })
-            .modifier(WindowTitle(status: status))
+            .modifier(CopiesFinishedPhoto())
+            .modifier(WindowTitle())
             .toolbar { windowToolbar }
             // No toolbar background, so the inspector's glass is even to the top: macOS draws one for
             // each column, over the inspector a dark fade behind the tabs. The zoomed photo shows
@@ -177,7 +177,7 @@ struct ContentView: View {
         // Crop is of a photo, so it's there once one is open: a group of its own, as it changes the
         // photo where the others open and send it. On, the canvas is in crop mode; off keeps the
         // crop.
-        if model.photo != nil {
+        if model.hasPhoto {
             ToolbarItem {
                 // The toolbar sizes an item, and its glass, to the new width at once. So the buttons
                 // have glass of their own, and while cropping the item is as wide as they are with
@@ -187,7 +187,7 @@ struct ContentView: View {
                 ZStack(alignment: .trailing) {
                     if model.isCropping {
                         HStack(spacing: Self.toolbarGlassSpacing) {
-                            cropToggle(showsDone: true)
+                            CropToggle(showsDone: true)
                             rotateLeftButton
                         }
                         .hidden()
@@ -197,7 +197,7 @@ struct ContentView: View {
                         // C as well as the Image menu's ⌘K, as in Photos: a menu item has one
                         // shortcut. Not while a ratio or an angle is typed, as a C there would be
                         // a typo.
-                        cropToggle(showsDone: model.hasCropChanges)
+                        CropToggle(showsDone: model.hasCropChanges)
                             .keyboardShortcut(focus?.isField == true ? nil : KeyboardShortcut("c", modifiers: []))
                         if model.isCropping {
                             rotateLeftButton
@@ -247,36 +247,45 @@ struct ContentView: View {
     /// Its glass is drawn here rather than by a glass button style, whose padding is its own: the
     /// icon is at the toolbar's size in a square as high as the button, a circle without Done, and
     /// Done is as far from the edge as the toolbar's titles are.
-    private func cropToggle(showsDone: Bool) -> some View {
-        Toggle(isOn: Binding { model.isCropping } set: { crops in
-            if crops { model.beginCropping() } else { model.endCropping() }
-        }) {
-            HStack(spacing: 0) {
-                Image(systemName: "crop")
-                    .imageScale(.large)
-                    .frame(width: Self.toolbarButtonHeight, height: Self.toolbarButtonHeight)
-                if showsDone {
-                    // Once the button has grown, and gone before it shrinks.
-                    Text("Done")
-                        .padding(.trailing, 12.5)
-                        .transition(.asymmetric(insertion: .opacity.animation(.easeIn(duration: 0.15).delay(0.25)),
-                                                removal: .identity))
+    ///
+    /// A view of its own, as it's greyed out until a photo's original arrives: read in the window's
+    /// body, an opening laid out the toolbar again three times (#390).
+    private struct CropToggle: View {
+        let showsDone: Bool
+        @Environment(PhotoModel.self) private var model
+
+        var body: some View {
+            let _ = Evaluations.areLogged ? Self._logChanges() : ()
+            Toggle(isOn: Binding { model.isCropping } set: { crops in
+                if crops { model.beginCropping() } else { model.endCropping() }
+            }) {
+                HStack(spacing: 0) {
+                    Image(systemName: "crop")
+                        .imageScale(.large)
+                        .frame(width: ContentView.toolbarButtonHeight, height: ContentView.toolbarButtonHeight)
+                    if showsDone {
+                        // Once the button has grown, and gone before it shrinks.
+                        Text("Done")
+                            .padding(.trailing, 12.5)
+                            .transition(.asymmetric(insertion: .opacity.animation(.easeIn(duration: 0.15).delay(0.25)),
+                                                    removal: .identity))
+                    }
                 }
+                .foregroundStyle(model.isCropping ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
+                .contentShape(.capsule)
+                .glassEffect(model.isCropping ? .regular.tint(.accentColor).interactive() : .regular.interactive(),
+                             in: .capsule)
             }
-            .foregroundStyle(model.isCropping ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
-            .contentShape(.capsule)
-            .glassEffect(model.isCropping ? .regular.tint(.accentColor).interactive() : .regular.interactive(),
-                         in: .capsule)
+            .toggleStyle(.button)
+            .buttonStyle(.plain)
+            .accessibilityLabel(showsDone ? "Done" : "Crop")
+            .disabled(!model.canCrop)
+            .help(model.isCropping ? "Keep the crop" : "Crop the photo")
         }
-        .toggleStyle(.button)
-        .buttonStyle(.plain)
-        .accessibilityLabel(showsDone ? "Done" : "Crop")
-        .disabled(!model.canCrop)
-        .help(model.isCropping ? "Keep the crop" : "Crop the photo")
     }
 
     /// While cropping, beside Crop: the photo turns as marked. The Image menu turns it either way, in
-    /// crop mode or not. In glass of its own, a circle as Crop is without Done (``cropToggle(showsDone:)``).
+    /// crop mode or not. In glass of its own, a circle as Crop is without Done (``CropToggle``).
     private var rotateLeftButton: some View {
         Button {
             model.turn(left: 1)
@@ -313,6 +322,22 @@ struct ContentView: View {
     private var showsFailure: Binding<Bool> {
         Binding { model.failure != nil } set: { shows in if !shows { model.failure = nil } }
     }
+}
+
+/// The window's title and the line under it: the open photo's name and ``status``, or, while the
+/// pointer is on one of the strip's thumbnails, that photo's name and its place among them. A
+/// modifier of its own, so a thumbnail the pointer crosses doesn't evaluate the whole window again
+/// (#386), and nor do the line's four changes as a photo opens (#390).
+private struct WindowTitle: ViewModifier {
+    @Environment(PhotoModel.self) private var model
+
+    func body(content: Content) -> some View {
+        let _ = Evaluations.areLogged ? Self._logChanges() : ()
+        let hovered = model.hoveredPhoto.flatMap { url in model.photos.firstIndex(of: url).map { (url: url, index: $0) } }
+        content
+            .navigationTitle(hovered?.url.lastPathComponent ?? model.photo?.name ?? "SpektraMac")
+            .navigationSubtitle(hovered.map { "\($0.index + 1) of \(model.photos.count)" } ?? status)
+    }
 
     /// What the app is doing, else the last error (until a photo is opened), else what the canvas
     /// shows: under the window's title.
@@ -336,19 +361,14 @@ struct ContentView: View {
     }
 }
 
-/// The window's title and the line under it: the open photo's name and `status`, or, while the
-/// pointer is on one of the strip's thumbnails, that photo's name and its place among them. A
-/// modifier of its own, so a thumbnail the pointer crosses doesn't evaluate the whole window again
-/// (#386).
-private struct WindowTitle: ViewModifier {
-    let status: String
+/// Edit › Copy's photo, the finished one as Share sends it, while the canvas has the keyboard: in a
+/// modifier of its own, as it changes with each of an opening's renders (#390).
+private struct CopiesFinishedPhoto: ViewModifier {
     @Environment(PhotoModel.self) private var model
 
     func body(content: Content) -> some View {
-        let hovered = model.hoveredPhoto.flatMap { url in model.photos.firstIndex(of: url).map { (url: url, index: $0) } }
-        content
-            .navigationTitle(hovered?.url.lastPathComponent ?? model.photo?.name ?? "SpektraMac")
-            .navigationSubtitle(hovered.map { "\($0.index + 1) of \(model.photos.count)" } ?? status)
+        let _ = Evaluations.areLogged ? Self._logChanges() : ()
+        content.copyable([model.finishedPhoto].compactMap { $0 })
     }
 }
 
