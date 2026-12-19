@@ -617,7 +617,7 @@
 				<key>com.apple.dt.XCTMetric_Memory-nainajnahO.Tests.SpektraMac.physical_absolute</key>
 				<dict>
 					<key>baselineAverage</key>
-					<real>5024217.304</real>
+					<real>1278661.325</real>
 					<key>baselineIntegrationDisplayName</key>
 					<string>Local Baseline</string>
 					<key>maxPercentRegression</key>
@@ -628,7 +628,7 @@
 				<key>com.apple.dt.XCTMetric_Memory-nainajnahO.Tests.SpektraMac.physical_peak</key>
 				<dict>
 					<key>baselineAverage</key>
-					<real>5096742.79</real>
+					<real>5273287.026</real>
 					<key>baselineIntegrationDisplayName</key>
 					<string>Local Baseline</string>
 					<key>maxPercentRegression</key>
@@ -639,7 +639,7 @@
 				<key>com.apple.dt.XCTMetric_OSSignpost-Save.duration</key>
 				<dict>
 					<key>baselineAverage</key>
-					<real>0.522</real>
+					<real>0.851</real>
 					<key>baselineIntegrationDisplayName</key>
 					<string>Local Baseline</string>
 					<key>maxPercentRegression</key>
@@ -653,7 +653,7 @@
 				<key>com.apple.dt.XCTMetric_Clock.time.monotonic</key>
 				<dict>
 					<key>baselineAverage</key>
-					<real>1.283</real>
+					<real>1.425</real>
 					<key>baselineIntegrationDisplayName</key>
 					<string>Local Baseline</string>
 					<key>maxPercentRegression</key>
@@ -664,7 +664,7 @@
 				<key>com.apple.dt.XCTMetric_Memory-nainajnahO.Tests.SpektraMac.physical_absolute</key>
 				<dict>
 					<key>baselineAverage</key>
-					<real>5413023.23</real>
+					<real>1747145.733</real>
 					<key>baselineIntegrationDisplayName</key>
 					<string>Local Baseline</string>
 					<key>maxPercentRegression</key>
@@ -675,7 +675,7 @@
 				<key>com.apple.dt.XCTMetric_Memory-nainajnahO.Tests.SpektraMac.physical_peak</key>
 				<dict>
 					<key>baselineAverage</key>
-					<real>5557700.643</real>
+					<real>5741742.024</real>
 					<key>baselineIntegrationDisplayName</key>
 					<string>Local Baseline</string>
 					<key>maxPercentRegression</key>
@@ -686,7 +686,7 @@
 				<key>com.apple.dt.XCTMetric_OSSignpost-Save.duration</key>
 				<dict>
 					<key>baselineAverage</key>
-					<real>0.387</real>
+					<real>0.68</real>
 					<key>baselineIntegrationDisplayName</key>
 					<string>Local Baseline</string>
 					<key>maxPercentRegression</key>
