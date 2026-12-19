@@ -741,7 +741,8 @@ public actor Engine {
         // (#426). Set aside already, for the photo zoomed in, it stays for the next zoomed render.
         let setAsideHere = fullSizeMemory == nil
         defer {
-            if setAsideHere {
+            // None is set aside for a photo no larger than its preview, which renders in the screen's.
+            if setAsideHere && fullSizeMemory != nil {
                 releaseFullSizeMemory()
             }
         }
