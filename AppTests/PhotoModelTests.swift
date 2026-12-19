@@ -240,6 +240,32 @@ final class PhotoModelTests {
         #expect(model.failure == nil && model.controls == grain)
     }
 
+    // MARK: Save Back
+
+    /// Save Back writes over a TIFF another app wrote, and is greyed out once that file, now a
+    /// rendering, is opened again, as from the strip: its render would have the film twice (#371).
+    @Test(.tags(.logic)) func saveBackIsGreyedOutForARendering() async throws {
+        let model = try await makeModel()
+        let tiff = folder.appending(path: "Variant.tif")
+        let destination = try #require(CGImageDestinationCreateWithURL(tiff as CFURL, UTType.tiff.identifier as CFString, 1, nil))
+        CGImageDestinationAddImage(destination, try image(width: 1200, height: 800), nil)
+        try #require(CGImageDestinationFinalize(destination))
+        model.open(tiff)
+        try await until { model.log.contains { $0.message.contains("thumbnails in") } }
+        #expect(model.canSaveBack)
+
+        let saving = model.log.count
+        model.saveBack()
+        try await until { messages(of: model, since: saving).contains { $0.hasPrefix("Saved back to") } }
+        #expect(model.canSaveBack, "the photo open still renders from what it read")
+
+        let opening = model.log.count
+        model.open(tiff)
+        try await until { messages(of: model, since: opening).contains { $0.contains("thumbnails in") } }
+        #expect(!model.canSaveBack)
+        #expect(model.canSave)
+    }
+
     // MARK: Exposure
 
     /// The exposure is the photo's: a film's saved defaults, a preset and Restore Factory Defaults

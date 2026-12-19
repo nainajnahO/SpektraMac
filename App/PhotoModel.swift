@@ -1834,9 +1834,11 @@ final class PhotoModel {
     }
 
     /// The format Save Back writes the open photo's file in: its own, if that's a TIFF or a PNG,
-    /// which hold the render's 16 bits. A JPEG, HEIC or RAW original is never written over.
+    /// which hold the render's 16 bits. A JPEG, HEIC or RAW original is never written over, nor a
+    /// file that's already a rendering, such as one saved back and opened again: its render would
+    /// have the film twice.
     private var saveBackType: UTType? {
-        guard let photo, let type = UTType(filenameExtension: photo.url.pathExtension),
+        guard let photo, metadata?.isRendering != true, let type = UTType(filenameExtension: photo.url.pathExtension),
               !type.conforms(to: .rawImage) else { return nil }
         return [UTType.tiff, .png].first { type.conforms(to: $0) }
     }

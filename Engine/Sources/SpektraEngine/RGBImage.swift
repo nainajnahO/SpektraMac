@@ -273,6 +273,9 @@ public struct EditRecord: Sendable {
 /// pixels: orientation, size and colour space.
 public struct PhotoMetadata: @unchecked Sendable {  // immutable property-list values
     let properties: [CFString: Any]
+    /// Whether the file is a rendering SpektraMac wrote: its XMP has the controls of an
+    /// ``EditRecord``. Opened again, the film would go on a second time.
+    public let isRendering: Bool
 
     /// Nil when ImageIO reads no properties from the file.
     public init?(contentsOf url: URL) {
@@ -295,5 +298,7 @@ public struct PhotoMetadata: @unchecked Sendable {  // immutable property-list v
             kept[kCGImagePropertyTIFFDictionary] = tiff.filter { keys.contains($0.key) }
         }
         properties = kept
+        let tags = CGImageSourceCopyMetadataAtIndex(source, 0, nil).flatMap { CGImageMetadataCopyTags($0) as? [CGImageMetadataTag] }
+        isRendering = tags?.contains { CGImageMetadataTagCopyNamespace($0) as String? == EditRecord.namespace } ?? false
     }
 }

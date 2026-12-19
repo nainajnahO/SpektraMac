@@ -189,7 +189,7 @@ extension PhotoModelTests {
         /// was rendering, then writing, then what the canvas shows. None of the toolbar, the settings or
         /// the strip (#371).
         @Test(.tags(.logic)) func saveBack() async throws {
-            let url = try photo(1, as: .tiff)
+            let url = try photo(1, as: .tiff, recorded: false)
             let before = model.log.count
             model.open([url])
             try await until { messages(since: before).contains(where: isStrips) }
@@ -279,8 +279,9 @@ extension PhotoModelTests {
         }
 
         /// Photo `number`, of 1200 × 800 in the test's folder, as `type`: a gradient, a little
-        /// different for each, as a photo's edit is kept by its contents.
-        private func photo(_ number: Int, as type: UTType = .jpeg) throws -> URL {
+        /// different for each, as a photo's edit is kept by its contents. Written as Save writes one,
+        /// `recorded`, or else as a camera or another app does, which Save Back may write over.
+        private func photo(_ number: Int, as type: UTType = .jpeg, recorded: Bool = true) throws -> URL {
             let context = try #require(CGContext(data: nil, width: 1200, height: 800, bitsPerComponent: 8, bytesPerRow: 0,
                                                  space: CGColorSpace(name: CGColorSpace.sRGB)!,
                                                  bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
@@ -289,8 +290,15 @@ extension PhotoModelTests {
             let gradient = try #require(CGGradient(colorsSpace: nil, colors: colours as CFArray, locations: nil))
             context.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: 1200, y: 800), options: [])
             let url = folder.appending(path: "\(number)").appendingPathExtension(for: type)
-            let record = EditRecord(software: "EvaluationTests", summary: "", keywords: [], controls: Controls())
-            try #require(context.makeImage()).write(to: url, as: type, metadata: nil, record: record)
+            let image = try #require(context.makeImage())
+            if recorded {
+                let record = EditRecord(software: "EvaluationTests", summary: "", keywords: [], controls: Controls())
+                try image.write(to: url, as: type, metadata: nil, record: record)
+            } else {
+                let destination = try #require(CGImageDestinationCreateWithURL(url as CFURL, type.identifier as CFString, 1, nil))
+                CGImageDestinationAddImage(destination, image, nil)
+                try #require(CGImageDestinationFinalize(destination))
+            }
             return url
         }
 

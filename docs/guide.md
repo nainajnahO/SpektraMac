@@ -417,8 +417,8 @@ copyright. It also records the edit:
 that file's format. It's for a TIFF or PNG another app gave SpektraMac to edit, such as Capture One's **Edit With**,
 which shows the change once the file is saved (see [With Capture One](#with-capture-one)). A JPEG, HEIC or RAW
 original is never written over, so the item is greyed out for them. The file then holds the finished photo, not the
-original: opened again, it's a new photo, and the film would go on twice. While the photo stays open, saving it back
-again renders from the original SpektraMac read.
+original: opened again, it's a new photo, and the film would go on twice, so Save Back is greyed out for it, as for
+any file SpektraMac saved. While the photo stays open, saving it back again renders from the original SpektraMac read.
 
 **Share and Copy.** **Share**, under the toolbar's **…** button, sends the finished photo to Messages, Mail, Photos,
 AirDrop and more, and **Edit › Copy** (⌘C) copies it. Each is a JPEG at full resolution with the metadata above, as Save makes
