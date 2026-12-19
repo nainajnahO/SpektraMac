@@ -278,12 +278,16 @@ fi
 products=$(xcodebuild -project "$repo/SpektraMac.xcodeproj" -scheme SpektraMac -configuration Release -showBuildSettings 2> /dev/null 9>&- \
     | awk -F ' = ' '$1 ~ /^ *BUILT_PRODUCTS_DIR$/ && !found { print $2; found = 1 }' || true)
 lsregister=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
-for app in "$products/SpektraMac.app" "$products/SpektraMacUITests-Runner.app"; do
-    if [[ -d $app ]]; then
-        # Fails, with -10814, for a copy that isn't registered: nothing to undo then.
-        "$lsregister" -u "$app" 2> /dev/null || true
-        rm -rf "$app"
-    fi
+# The Sanitizers and ThreadSanitizer plans build into folders of their own beside it, Variant-ASan-UBSan and
+# Variant-TSan (#439). A pattern that matches no folder stays as it is, and names no app.
+for folder in "$products" "${products%/*}"/Variant-*/Release; do
+    for app in "$folder/SpektraMac.app" "$folder/SpektraMacUITests-Runner.app"; do
+        if [[ -d $app ]]; then
+            # Fails, with -10814, for a copy that isn't registered: nothing to undo then.
+            "$lsregister" -u "$app" 2> /dev/null || true
+            rm -rf "$app"
+        fi
+    done
 done
 
 echo "Logs: $logs"
