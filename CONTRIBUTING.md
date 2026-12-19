@@ -213,6 +213,8 @@ Keyboard navigation is on or not (#357). Their keys go to a window of the test's
 keyboard. On the Exposure strip, ⌥→ and ⌥← must put the exposure on a mark, and its value and VoiceOver's actions must
 say the marks. The element has the actions itself too: SwiftUI gives a view its actions only while an assistive app,
 such as VoiceOver or Full Keyboard Access, is running, so a test on a Mac without one would find none.
+They also press Return on the photo in crop mode, which keeps the crop as Done does, once a field typed in has taken a
+first Return as its own (#412).
 
 ### Pictures
 

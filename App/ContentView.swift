@@ -64,6 +64,14 @@ struct ContentView: View {
                 default: break
                 }
             }
+            // Return keeps the crop, as Done does, while the photo has the keyboard (#412). A ratio or
+            // an angle being typed takes the first Return itself, and gives the keyboard back to the
+            // photo: a second keeps the crop.
+            .onKeyPress(.return) {
+                guard model.isCropping else { return .ignored }
+                model.endCropping()
+                return .handled
+            }
             .copyable([model.finishedPhoto].compactMap { $0 })
             .modifier(WindowTitle(status: status))
             .toolbar { windowToolbar }
