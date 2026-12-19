@@ -576,6 +576,24 @@ extension PhotoOpeningTests {
         #expect(sliver.width == 2 && sliver.height == 1)
     }
 
+    /// A save's render lets go of the memory it set aside for the whole photo once it's done, which
+    /// held 3.2 GB more after saving a 24 MP photo (#426); memory set aside for the photo zoomed in,
+    /// before the save, stays for the next zoomed render.
+    @Test(.tags(.logic)) func exportLetsGoOfTheMemoryItSetAside() async throws {
+        // Larger than the preview, 1600 px, so the whole photo renders in memory of its own.
+        let photo = CIImage(color: .gray).cropped(to: CGRect(x: 0, y: 0, width: 2400, height: 1600))
+        let engine = try Engine()
+        _ = try await engine.open(photo)
+        _ = try await engine.display(controls: Controls(), mode: .preview)
+        _ = try await engine.export(controls: Controls(), as: .jpeg)
+        #expect(await engine.fullSizeMemoryID == nil, "the save's memory, once it's rendered")
+
+        _ = try await engine.display(controls: Controls(), mode: .full)
+        let zoomed = try #require(await engine.fullSizeMemoryID)
+        _ = try await engine.export(controls: Controls(), as: .tiff)
+        #expect(await engine.fullSizeMemoryID == zoomed, "the zoomed render's memory, after a save")
+    }
+
     /// A render adds its command buffers' GPU time to the engine's total, for the app's Log graph.
     @Test(.tags(.logic)) func renderingAddsUpGPUTime() async throws {
         let url = try writePNG([UInt8](repeating: 128, count: 64 * 4 * 3), width: 64, height: 4)
