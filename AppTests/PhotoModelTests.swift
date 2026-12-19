@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import SpektraEngine
+import Synchronization
 import Testing
 import UniformTypeIdentifiers
 @testable import SpektraMac
@@ -142,6 +143,23 @@ final class PhotoModelTests {
         model.reset(.grain)
         #expect(model.controls.grainSize == 0.5)
         #expect(model.isAtDefaults(.grain))
+    }
+
+    /// Make Default tells the Reset arrows, which read ``PhotoModel/isAtDefaults(_:)``, that the
+    /// defaults changed: a group now at them is greyed out at once, not at the next change (#423).
+    @Test(.tags(.logic)) func makeDefaultChangesWhatTheResetArrowsRead() async throws {
+        let model = try await makeModel()
+        model.controls.halation = false
+        #expect(!model.isAtDefaults(.halation))
+        let changed = Mutex(false)
+        withObservationTracking {
+            _ = model.isAtDefaults(.halation)
+        } onChange: {
+            changed.withLock { $0 = true }
+        }
+        model.makeDefaultForFilm()
+        #expect(changed.withLock { $0 }, "an arrow reading isAtDefaults(.halation) is told of Make Default")
+        #expect(model.isAtDefaults(.halation))
     }
 
     // MARK: Presets

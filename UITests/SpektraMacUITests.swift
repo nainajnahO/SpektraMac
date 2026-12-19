@@ -786,8 +786,8 @@ final class SpektraMacUITests: XCTestCase {
     }
 
     /// What a control does that the walk can only see as a change: View › Show Original shows the
-    /// original; Edit › Redo puts back what Undo took; Preset › Make Default makes the settings what
-    /// a Reset arrow puts back, and Restore Factory Defaults the film's own; Image › Rotate Left turns
+    /// original; Edit › Redo puts back what Undo took; Preset › Make Default makes the settings the
+    /// film's defaults, greying out their Reset arrows at once, and Restore Factory Defaults the film's own; Image › Rotate Left turns
     /// the photo; and SpektraMac › Quit SpektraMac quits. Crop and Next Photo have tests of their
     /// own.
     @MainActor func testWhatTheControlsDo() throws {
@@ -809,10 +809,12 @@ final class SpektraMacUITests: XCTestCase {
         choose(["Edit", "Redo"])
         XCTAssertNotNil(value(of: halation) { $0 == 0 }, "Halation off again after Edit › Redo")
 
-        // Its Reset arrow puts back the film's defaults: Halation off, once that's made the default.
+        // Halation off, made the film's default: its Reset arrow is greyed out at once (#423).
+        let reset = panel.buttons["Reset Halation"]
+        XCTAssertTrue(reset.isEnabled, "Halation's Reset with Halation off, before Make Default")
         choose(["Preset", "Make Default for Kodak Portra 400"])
-        panel.buttons["Reset Halation"].click()
-        XCTAssertNotNil(value(of: halation) { $0 == 0 }, "Halation's Reset after Make Default: off, the default")
+        XCTAssertFalse(reset.isEnabled, "Halation's Reset straight after Make Default: off is the default")
+        XCTAssertNotNil(value(of: halation) { $0 == 0 }, "Halation still off after Make Default")
         choose(["Preset", "Restore Factory Defaults"])
         XCTAssertNotNil(value(of: halation) { $0 == 1 }, "Halation on after Restore Factory Defaults")
 
