@@ -521,6 +521,19 @@ final class SpektraMacUITests: XCTestCase {
         let after = try FileManager.default.attributesOfItem(atPath: tiff.path(percentEncoded: false))[.systemFileNumber] as? Int
         XCTAssertEqual(after, file, "Variant.tif the same file, not replaced")
         XCTAssertFalse(app.sheets.firstMatch.exists || app.dialogs.firstMatch.exists, "no alert")
+
+        // Handed over again, the file is a rendering: Save Back is greyed out, so the film can't go
+        // on twice. Until the app has read it again, the item is still the photo open's.
+        openInApp([tiff])
+        var enabled = true
+        let reopened = Date.now + 30
+        while enabled && Date.now < reopened {
+            Thread.sleep(forTimeInterval: 0.5)
+            app.menuBarItems["File"].click()
+            enabled = app.menuItems["Save Back to Original"].isEnabled
+            app.typeKey(.escape, modifierFlags: [])
+        }
+        XCTAssertFalse(enabled, "Save Back for the TIFF saved back and opened again")
     }
 
     @MainActor func testOpeningAGreyscalePhoto() throws {

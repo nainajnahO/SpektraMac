@@ -242,15 +242,16 @@ final class PhotoModelTests {
 
     // MARK: Save Back
 
-    /// Save Back writes over a TIFF another app wrote, and is greyed out once that file, now a
+    /// Save Back writes over a TIFF or PNG another app wrote, and is greyed out once that file, now a
     /// rendering, is opened again, as from the strip: its render would have the film twice (#371).
-    @Test(.tags(.logic)) func saveBackIsGreyedOutForARendering() async throws {
+    @Test(.tags(.logic), arguments: [UTType.tiff, .png])
+    func saveBackIsGreyedOutForARendering(type: UTType) async throws {
         let model = try await makeModel()
-        let tiff = folder.appending(path: "Variant.tif")
-        let destination = try #require(CGImageDestinationCreateWithURL(tiff as CFURL, UTType.tiff.identifier as CFString, 1, nil))
+        let file = folder.appending(path: "Variant").appendingPathExtension(for: type)
+        let destination = try #require(CGImageDestinationCreateWithURL(file as CFURL, type.identifier as CFString, 1, nil))
         CGImageDestinationAddImage(destination, try image(width: 1200, height: 800), nil)
         try #require(CGImageDestinationFinalize(destination))
-        model.open(tiff)
+        model.open(file)
         try await until { model.log.contains { $0.message.contains("thumbnails in") } }
         #expect(model.canSaveBack)
 
@@ -260,7 +261,7 @@ final class PhotoModelTests {
         #expect(model.canSaveBack, "the photo open still renders from what it read")
 
         let opening = model.log.count
-        model.open(tiff)
+        model.open(file)
         try await until { messages(of: model, since: opening).contains { $0.contains("thumbnails in") } }
         #expect(!model.canSaveBack)
         #expect(model.canSave)
