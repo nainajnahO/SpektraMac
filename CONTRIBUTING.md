@@ -72,8 +72,8 @@ with arguments shows as passed even when some of its cases didn't run), and says
 nothing. The script reads the run's result bundle and fails on a test that failed, on a test or one of its arguments
 that was cancelled or skipped, and on a target of the plan that ran no test, naming them. In a worktree, which has no
 `golden/`, it reads the main checkout's. It prints only what failed and what didn't run, keeps the full log and the
-result bundle in the folder it names, and deletes the app the run built, so that copy doesn't show in Spotlight or
-Finder's Open With.
+result bundle in the folder it names, and deletes the apps the run built, the sanitizer plans' too, so those copies
+don't show in Spotlight or Finder's Open With.
 
 Then it runs the plan's tests that the branch adds or changes again, until one fails: 20 times each in the Fast plan, 5
 in the Slow, whose UI tests take up to a few minutes each. So a test that fails one run in five doesn't merge on a lucky
