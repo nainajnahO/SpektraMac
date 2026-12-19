@@ -28,6 +28,16 @@ public struct RGBImage: Sendable {
         public var errorDescription: String? { "Can't read \(url.lastPathComponent) as an image" }
     }
 
+    /// Throws Foundation's own error if the file at `url` is gone or can't be read: ImageIO and
+    /// Core Image give no image for those, as for a damaged file, without saying why (#436).
+    public static func checkReadable(_ url: URL) throws {
+        // "…couldn't be opened because there is no such file."
+        _ = try url.checkResourceIsReachable()
+        guard FileManager.default.isReadableFile(atPath: url.path(percentEncoded: false)) else {
+            throw CocoaError(.fileReadNoPermission, userInfo: [NSURLErrorKey: url])
+        }
+    }
+
     /// Decodes any file Core Image reads, upright and colour-managed into ``workingColorSpace``.
     public init(contentsOf url: URL) throws {
         self.init(rendering: try Self.decode(contentsOf: url))
@@ -58,7 +68,10 @@ public struct RGBImage: Sendable {
             image = CIImage(contentsOf: url, options: [.applyOrientationProperty: true])
         }
         // A RAW file Core Image can't decode comes back with an empty extent.
-        guard let image, !image.extent.isEmpty else { throw DecodeError(url: url) }
+        guard let image, !image.extent.isEmpty else {
+            try checkReadable(url)
+            throw DecodeError(url: url)
+        }
         return image
     }
 
