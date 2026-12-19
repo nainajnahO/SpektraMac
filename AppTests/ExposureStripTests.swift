@@ -111,6 +111,36 @@ extension PhotoModelTests {
             try await until { window.firstResponder is NSText }
         }
 
+        /// Return keeps the crop, as Done does, while the photo has the keyboard. While a ratio or an
+        /// angle is typed, the field takes the first Return and gives the keyboard back to the photo, and a second
+        /// keeps the crop (#412).
+        @Test(.tags(.logic)) func returnKeepsTheCrop() async throws {
+            let content = NSHostingView(rootView: ContentView().environment(model))
+            content.sceneBridgingOptions = [.toolbars, .title]
+            window.setContentSize(CGSize(width: 1100, height: 760))
+            window.contentView = content
+            let before = model.log.count
+            model.open([try photo()])
+            try await until { model.log.dropFirst(before).contains { $0.message.contains("thumbnails in") } }
+
+            model.beginCropping()
+            model.straighten(to: 2)
+            // The crop's fields are made once the canvas has laid out crop mode.
+            try await until { model.hasCropChanges && typingField() != nil }
+            // Custom's ratio or an angle beside a tape: each takes Return as its own.
+            let field = try #require(typingField(), "a field to type a ratio or an angle in")
+            #expect(window.makeFirstResponder(field))
+            try await until { window.firstResponder is NSText }
+            try press(.return)
+            try await until { !(window.firstResponder is NSText) }
+            #expect(model.isCropping, "the field's Return leaves crop mode as it was")
+
+            try press(.return)
+            try await until { !model.isCropping }
+            // Kept once the engine has cropped the photo.
+            try await until { model.photo?.framing.angle == 2 }
+        }
+
         // MARK: Helpers
 
         /// A key as the keyboard sends it: its code, its characters, and the flags an arrow key carries.
@@ -178,6 +208,18 @@ extension PhotoModelTests {
                 return view.subviews.lazy.compactMap(find).first
             }
             return try #require(window.contentView.flatMap(find), "the \(title) control")
+        }
+
+        /// The first field in the window that's typed in. SwiftUI names it for assistive apps on an
+        /// element of its own, not on the field's view.
+        private func typingField() -> NSTextField? {
+            func find(in view: NSView) -> NSTextField? {
+                if let field = view as? NSTextField, field.isEditable {
+                    return field
+                }
+                return view.subviews.lazy.compactMap(find).first
+            }
+            return window.contentView.flatMap(find)
         }
 
         /// A photo of 1200 × 800 in the test's folder: a gradient from dark blue to light orange.

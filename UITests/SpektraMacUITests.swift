@@ -868,6 +868,8 @@ final class SpektraMacUITests: XCTestCase {
             ("Image › Rotate Right", "r", .command, false),
             ("Image › Rotate Left, cropping", "l", .command, true), ("Image › Rotate Right, cropping", "r", .command, true),
             ("Image › Crop, cropping", "k", .command, true),
+            // Not a menu's: Return on the photo keeps the crop, as Done does (#412).
+            ("Return, cropping", XCUIKeyboardKey.return.rawValue, [], true),
             ("Edit › Undo", "z", .command, false), ("Edit › Redo", "z", [.command, .shift], false),
             ("Preset › Open Preset…", "o", [.command, .shift], false), ("Preset › Save Preset…", "s", [.command, .shift], false),
             ("Window › Log", "l", [.command, .option], false),
