@@ -2150,7 +2150,7 @@ final class PhotoModel {
     /// Makes the current controls what choosing this film applies from now on.
     func makeDefaultForFilm() {
         do {
-            try defaults.set(controls.preset(), forKey: Self.defaultsKey(controls.film))
+            try setSavedPreset(controls.preset(), for: controls.film)
             note("Made these settings the default for \(filmName)")
         } catch {
             fail("Couldn't make these settings the default for \(filmName)", error, alert: true)
@@ -2172,9 +2172,8 @@ final class PhotoModel {
 
     /// Stores `preset` as `film`'s saved defaults, or forgets them for nil; Undo puts back what was.
     private func setSavedDefaults(_ preset: Data?, for film: String) {
-        let key = Self.defaultsKey(film)
-        let previous = defaults.data(forKey: key)
-        defaults.set(preset, forKey: key)
+        let previous = savedPreset(for: film)
+        setSavedPreset(preset, for: film)
         undoManager?.registerUndo(withTarget: self) { model in
             model.setSavedDefaults(previous, for: film)
         }
@@ -2182,8 +2181,22 @@ final class PhotoModel {
 
     private static func defaultsKey(_ film: String) -> String { "filmDefaults.\(film)" }
 
+    /// `film`'s saved defaults as a preset, as ``defaults`` keeps them. Observation doesn't see into
+    /// ``defaults``, so these read and write them as a change of it: the Reset arrows, which compare
+    /// with them (``isAtDefaults(_:)``), follow Make Default at once (#423).
+    private func savedPreset(for film: String) -> Data? {
+        access(keyPath: \.defaults)
+        return defaults.data(forKey: Self.defaultsKey(film))
+    }
+
+    private func setSavedPreset(_ preset: Data?, for film: String) {
+        withMutation(keyPath: \.defaults) {
+            defaults.set(preset, forKey: Self.defaultsKey(film))
+        }
+    }
+
     private func savedDefaults(for film: String) -> Controls? {
-        guard let preset = defaults.data(forKey: Self.defaultsKey(film)) else { return nil }
+        guard let preset = savedPreset(for: film) else { return nil }
         do {
             return checked(try Controls(preset: preset), from: "the saved defaults for \(film)")
         } catch {
@@ -2267,7 +2280,7 @@ final class PhotoModel {
     /// Saved defaults that can't be read were reported when the film was chosen, so here they're
     /// the app's own.
     private func resetDefaults(for film: String) -> Controls {
-        defaults.data(forKey: Self.defaultsKey(film))
+        savedPreset(for: film)
             .flatMap { try? Controls(preset: $0) }.map { checked($0) } ?? Controls()
     }
 
