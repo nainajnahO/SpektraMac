@@ -79,6 +79,28 @@ extension SpektraMacUITests {
         }
     }
 
+    /// Edit › Paste Look of a look other than the photo's, at a new exposure each time, so the app
+    /// renders it rather than showing a render it kept: Halation, copied switched on and switched off
+    /// again. The undo of the last paste, the new exposure and the wait for their renders aren't
+    /// measured; the paste is (#371). Copy Look renders nothing, and has no cost test.
+    @MainActor func testCostOfPasteLook() throws {
+        try measureCost(manually: true, before: {
+            showTab(.film)
+            toggle("Halation")?.click()
+            app.typeKey("c", modifierFlags: [.command, .shift])
+            toggle("Halation")?.click()
+            showTab(.camera)
+        }) {
+            if step > 0 {
+                app.typeKey("z", modifierFlags: .command)
+            }
+            dragExposure(from: 0.5 + 0.03 * Double(step), to: 0.52 + 0.03 * Double(step))
+            Thread.sleep(forTimeInterval: 2)
+            startMeasuring()
+            app.typeKey("v", modifierFlags: [.command, .shift])
+        }
+    }
+
     // MARK: Left alone
 
     /// A photo open and nothing touched for 10 seconds costs next to nothing: within the budgets

@@ -181,6 +181,22 @@ extension PhotoModelTests {
             #expect(paste.isAtMost((window: 4, toolbar: 0, settings: 5, strip: 0)), "\(paste)")
         }
 
+        // MARK: Saving
+
+        /// Save Back of the TIFF the photo opened from renders at full resolution, which nothing on
+        /// screen shows: the window's subtitle says what it's doing, and the menus grey out Save while
+        /// it's under way. The window was evaluated 3 times in each of 25 runs, as the subtitle said it
+        /// was rendering, then writing, then what the canvas shows. None of the toolbar, the settings or
+        /// the strip (#371).
+        @Test(.tags(.logic)) func saveBack() async throws {
+            let url = try photo(1, as: .tiff)
+            let before = model.log.count
+            model.open([url])
+            try await until { messages(since: before).contains(where: isStrips) }
+            let saving = try await evaluations { model.saveBack() } until: { $0.contains { $0.hasPrefix("Saved back to") } }
+            #expect(saving.isAtMost((window: 4, toolbar: 0, settings: 0, strip: 0)), "\(saving)")
+        }
+
         // MARK: Counting
 
         /// What an action made SwiftUI evaluate again, and what the engine rendered.
@@ -262,9 +278,9 @@ extension PhotoModelTests {
             try await until { messages(since: before).contains(where: isStrips) }
         }
 
-        /// Photo `number`, of 1200 × 800 in the test's folder: a gradient, a little different for
-        /// each, as a photo's edit is kept by its contents.
-        private func photo(_ number: Int) throws -> URL {
+        /// Photo `number`, of 1200 × 800 in the test's folder, as `type`: a gradient, a little
+        /// different for each, as a photo's edit is kept by its contents.
+        private func photo(_ number: Int, as type: UTType = .jpeg) throws -> URL {
             let context = try #require(CGContext(data: nil, width: 1200, height: 800, bitsPerComponent: 8, bytesPerRow: 0,
                                                  space: CGColorSpace(name: CGColorSpace.sRGB)!,
                                                  bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
@@ -272,9 +288,9 @@ extension PhotoModelTests {
             let colours = [CGColor(srgbRed: 0.05, green: 0.1, blue: 0.4, alpha: 1), CGColor(srgbRed: 0.95, green: 0.7, blue: shade, alpha: 1)]
             let gradient = try #require(CGGradient(colorsSpace: nil, colors: colours as CFArray, locations: nil))
             context.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: 1200, y: 800), options: [])
-            let url = folder.appending(path: "\(number).jpg")
+            let url = folder.appending(path: "\(number)").appendingPathExtension(for: type)
             let record = EditRecord(software: "EvaluationTests", summary: "", keywords: [], controls: Controls())
-            try #require(context.makeImage()).write(to: url, as: .jpeg, metadata: nil, record: record)
+            try #require(context.makeImage()).write(to: url, as: type, metadata: nil, record: record)
             return url
         }
 

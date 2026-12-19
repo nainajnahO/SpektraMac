@@ -645,7 +645,7 @@ final class SpektraMacUITests: XCTestCase {
     }
 
     /// Opens `files` in the app under test, as Finder's Open With does.
-    @MainActor private func openInApp(_ files: [URL]) {
+    @MainActor func openInApp(_ files: [URL]) {
         let built = Bundle.main.bundleURL.deletingLastPathComponent().appending(path: "SpektraMac.app")
         let opened = expectation(description: "Opened \(files.map(\.lastPathComponent))")
         NSWorkspace.shared.open(files, withApplicationAt: built, configuration: NSWorkspace.OpenConfiguration()) { _, error in
@@ -657,8 +657,8 @@ final class SpektraMacUITests: XCTestCase {
 
     /// An image in the test's folder, `width` × `height`, in colour or grey, with `bits` per channel,
     /// as `type`: a gradient from dark blue to light orange.
-    @MainActor private func writeImage(named name: String, width: Int, height: Int, bits: Int = 8, grey: Bool = false,
-                                       type: UTType = .jpeg) throws -> URL {
+    @MainActor func writeImage(named name: String, width: Int, height: Int, bits: Int = 8, grey: Bool = false,
+                               type: UTType = .jpeg) throws -> URL {
         let space = try XCTUnwrap(CGColorSpace(name: grey ? CGColorSpace.genericGrayGamma2_2 : CGColorSpace.sRGB))
         let alpha = grey ? CGImageAlphaInfo.none : CGImageAlphaInfo.noneSkipLast
         let context = try XCTUnwrap(CGContext(data: nil, width: width, height: height, bitsPerComponent: bits, bytesPerRow: 0,
@@ -1500,7 +1500,7 @@ final class SpektraMacUITests: XCTestCase {
 
     /// A settings group's on/off switch, in its header: a switch, not part of the group's disclosure
     /// triangle (#316). XCUITest finds it among the checkboxes.
-    @MainActor private func toggle(_ group: String) -> XCUIElement? {
+    @MainActor func toggle(_ group: String) -> XCUIElement? {
         XCTAssert(panel.buttons["Reset \(group)"].waitForExistence(timeout: 5), "Reset \(group)")
         let toggle = panel.checkBoxes[group]
         return toggle.exists ? toggle : nil

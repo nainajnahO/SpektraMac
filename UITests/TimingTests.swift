@@ -1,3 +1,4 @@
+import UniformTypeIdentifiers
 import XCTest
 
 /// How long each action takes in the app, against Xcode's baselines for this Mac (#407): launching,
@@ -72,6 +73,22 @@ extension SpektraMacUITests {
         for file in saved {
             XCTAssert(FileManager.default.fileExists(atPath: file.path(percentEncoded: false)), "\(file.lastPathComponent) saved")
         }
+    }
+
+    /// File › Save Back to Original of a 24 MP, 16-bit TIFF handed to the app as Capture One's Edit
+    /// With hands one, written over each time, from the shortcut to the file written (#371). The
+    /// photo open goes on rendering from what it read, so each time renders the same.
+    @MainActor func testTimeOfSavingBack() throws {
+        try launch()
+        defer { quit() }
+        let tiff = try writeImage(named: "Variant.tif", width: 6000, height: 4000, bits: 16, type: .tiff)
+        openInApp([tiff])
+        waitTillDone(showing: "Variant.tif")
+        try measureTime(of: "Save") {
+            app.typeKey("s", modifierFlags: [.command, .option])
+            waitTillDone(showing: "Variant.tif")
+        }
+        XCTAssertFalse(app.sheets.firstMatch.exists || app.dialogs.firstMatch.exists, "no alert")
     }
 
     // MARK: Timing
