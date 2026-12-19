@@ -64,9 +64,13 @@ final class PhotoModel {
             }
             updateOriginal()
             showsOriginal = false
+            hasPhoto = photo != nil
             scheduleRender()
         }
     }
+    /// Whether a photo is open, for the toolbar's Crop: unlike ``photo``, it doesn't change as each
+    /// photo opens, so the window's toolbar isn't laid out again for it (#390).
+    private(set) var hasPhoto = false
     /// The open photo as macOS shows it, upright and at full size (``loadOriginal(of:)``), cropped
     /// as the photo is: what a click on the canvas shows in place of the edit.
     private(set) var original: CGImage?
@@ -1697,8 +1701,8 @@ final class PhotoModel {
     }
 
     /// Renders the strips for the edit, unless they show it or are being made for it. Each frame is
-    /// a render of its own, so a change's preview waits on one frame at most; each strip shows once
-    /// all its frames are done.
+    /// a render of its own, so a change's preview waits on one frame at most; the strips show once
+    /// all their frames are done.
     private func renderStrips(engine: Engine) {
         let edit = edit
         guard edit != stripEdit, stripTask == nil else { return }
@@ -1706,12 +1710,11 @@ final class PhotoModel {
             // The frames' own times and waits, added up: between frames, a change's preview may go first.
             var time = EngineTime()
             var count = 0
+            // All of them at once, as one change: one by one, each evaluated the settings again (#390).
+            var made: [Controls.Strip: [CGImage]] = [:]
             do {
                 for strip in Controls.Strip.allCases {
-                    guard strip.applies(to: edit.controls, films: films) else {
-                        strips[strip] = nil
-                        continue
-                    }
+                    guard strip.applies(to: edit.controls, films: films) else { continue }
                     let span = range(of: strip)
                     var frames: [CGImage] = []
                     for frame in 0..<Self.framesPerStrip {
@@ -1726,9 +1729,10 @@ final class PhotoModel {
                         time += frameTime
                         try Task.checkCancellation()
                     }
-                    strips[strip] = frames
+                    made[strip] = frames
                     count += frames.count
                 }
+                strips = made
                 stripEdit = edit
                 stripTask = nil
                 note("Rendered \(count) thumbnails \(time.formatted())")
