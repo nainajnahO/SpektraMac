@@ -213,7 +213,9 @@ private struct SortByPicker: View {
 }
 
 /// The View menu's commands for what the toolbar and the canvas do: Print or Film, the settings'
-/// tabs, zooming and the original. (Hiding the settings is ``InspectorCommands``'.)
+/// tabs, zooming and the original. (Hiding the settings is ``InspectorCommands``'.) Nothing here
+/// reads what changes as a photo opens, as in ``AppCommands``: the original and the photos to step
+/// through are read in views of their own (``ShowOriginalItem``, ``StepItems``) (#390).
 struct ViewCommands: Commands {
     let model: PhotoModel
     @FocusedValue(\.settingsCategory) private var category
