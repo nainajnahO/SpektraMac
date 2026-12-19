@@ -626,6 +626,19 @@ final class SpektraMacUITests: XCTestCase {
         let outcome = waitTillSettled(on: file.lastPathComponent)
         print("\(file.lastPathComponent): \(outcome.map { "\($0)" } ?? "neither opened nor refused")")
         XCTAssertNotNil(outcome, "\(file.lastPathComponent) opened, or the app said why not")
+        if deletingIt, outcome == .refused || outcome == .unread {
+            // Gone, not damaged (#436): Foundation's "…because there is no such file." The render
+            // after the failure says "Rendering…" in its place till it ends.
+            let window = app.windows["main"]
+            let deadline = Date.now + 30
+            var title = window.title
+            while title.contains("Rendering") && Date.now < deadline {
+                Thread.sleep(forTimeInterval: 0.2)
+                title = window.title
+            }
+            XCTAssert(title.contains("there is no such file") && !title.contains("correct format"),
+                      "\(file.lastPathComponent)'s message says it's gone: \(title)")
+        }
         if outcome == .refused {
             // The alert's OK.
             app.typeKey(.return, modifierFlags: [])

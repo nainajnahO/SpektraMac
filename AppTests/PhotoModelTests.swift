@@ -935,6 +935,32 @@ final class PhotoModelTests {
         #expect(model.selectedPhoto == third)
     }
 
+    /// A photo deleted as it opens, once it's been read for the engine: its original, read last,
+    /// says the file is gone, not that it isn't in the correct format (#436).
+    @Test(.tags(.logic)) func photoDeletedAsItOpensSaysItsGone() async throws {
+        let model = try await makeModel()
+        let deleted = try photo(named: "Deleted.jpg", width: 1200, height: 800)
+        model.willOpenInEngine = { url in try? FileManager.default.removeItem(at: url) }
+        model.open(deleted)
+        try await until { model.errorMessage != nil }
+        let message = try #require(model.errorMessage)
+        #expect(message.hasPrefix("Could not read the original of Deleted.jpg"), "\(message)")
+        #expect(message.contains("there is no such file") && !message.contains("correct format"), "\(message)")
+    }
+
+    /// The original of a file that's there and isn't an image is damaged; of one that's gone, gone.
+    @Test(.tags(.logic)) func originalThatCantBeReadSaysWhy() throws {
+        let damaged = folder.appending(path: "Damaged.jpg")
+        try Data("Not a photo".utf8).write(to: damaged)
+        let unreadable = #expect(throws: CocoaError.self) { try PhotoModel.decodeOriginal(contentsOf: damaged) }
+        #expect(unreadable?.code == .fileReadCorruptFile)
+
+        let gone = #expect(throws: CocoaError.self) {
+            try PhotoModel.decodeOriginal(contentsOf: self.folder.appending(path: "Gone.jpg"))
+        }
+        #expect(gone?.code == .fileReadNoSuchFile)
+    }
+
     /// A menu open as the photo asked for opens: what its pointer showed on the photo left isn't
     /// kept, and Undo, once a choice is made, sets the new photo back to how it opened, not to the
     /// edit of the photo left (#389).

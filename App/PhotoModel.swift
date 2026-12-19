@@ -947,7 +947,7 @@ final class PhotoModel {
 
     /// `url` as macOS shows it, upright and at full size: ImageIO's decoding, as Preview's, so a
     /// RAW file has its default look rather than the engine's linear development.
-    nonisolated private static func decodeOriginal(contentsOf url: URL) throws -> CGImage {
+    nonisolated static func decodeOriginal(contentsOf url: URL) throws -> CGImage {
         // A thumbnail made from the image with no size limit: ImageIO's way to have it upright.
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
               let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
@@ -956,6 +956,8 @@ final class PhotoModel {
                   kCGImageSourceShouldCacheImmediately: true,
               ] as CFDictionary)
         else {
+            // Damaged only if it's there to read: a photo deleted as it opens is read here last.
+            try RGBImage.checkReadable(url)
             throw CocoaError(.fileReadCorruptFile, userInfo: [NSURLErrorKey: url])
         }
         return image
