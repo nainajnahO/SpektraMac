@@ -82,6 +82,25 @@ func tiffDecodesAsCoreImageReadsIt(bits: Int, tagged: Bool) throws {
     #expect(decoded.pixels.map(\.bitPattern) == expected.map(\.bitPattern))
 }
 
+/// A file Core Image gives no image of says why: one that can't be read or is gone with
+/// Foundation's own error, and one that's there and readable as no image (#436).
+@Test(.tags(.logic)) func fileThatDecodesToNothingSaysWhy() throws {
+    let url = try writePNG([128, 128, 128], width: 1, height: 1)
+    defer { try? FileManager.default.removeItem(at: url) }
+    let path = url.path(percentEncoded: false)
+    try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: path)
+    let locked = #expect(throws: CocoaError.self) { try RGBImage.decode(contentsOf: url) }
+    #expect(locked?.code == .fileReadNoPermission)
+    try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: path)
+
+    try Data("Not an image".utf8).write(to: url)
+    #expect(throws: RGBImage.DecodeError.self) { try RGBImage.decode(contentsOf: url) }
+
+    try FileManager.default.removeItem(at: url)
+    let gone = #expect(throws: CocoaError.self) { try RGBImage.decode(contentsOf: url) }
+    #expect(gone?.code == .fileReadNoSuchFile)
+}
+
 extension PhotoOpeningTests {
     /// Opening renders the decoded photo straight onto the GPU: its renders, full, preview, reduced
     /// and thumbnail, are exactly the parity-tested chain on the photo decoded to an `RGBImage` and on
