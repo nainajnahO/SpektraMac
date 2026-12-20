@@ -64,9 +64,13 @@ final class PhotoModel {
             }
             updateOriginal()
             showsOriginal = false
+            hasPhoto = photo != nil
             scheduleRender()
         }
     }
+    /// Whether a photo is open, for the toolbar's Crop: unlike ``photo``, it doesn't change as each
+    /// photo opens, so the window's toolbar isn't laid out again for it (#390).
+    private(set) var hasPhoto = false
     /// The open photo as macOS shows it, upright and at full size (``loadOriginal(of:)``), cropped
     /// as the photo is: what a click on the canvas shows in place of the edit.
     private(set) var original: CGImage?
@@ -420,14 +424,34 @@ final class PhotoModel {
     private var isFindingPhotos = false
     /// How many opens have started: the newest one's photo is the one that shows (``open(_:)``).
     @ObservationIgnored private var opensStarted = 0
-    /// The photos and folders opened lately by name, newest first, for File › Open Recent: AppKit's
-    /// list of recent documents, which keeps them between launches, with access to them, and fills
-    /// the Dock icon's menu.
+    /// The photos and folders opened lately by name, newest first, for File › Open Recent. Read at
+    /// launch from AppKit's list of recent documents, which keeps them between launches, with
+    /// access to them, and fills the Dock icon's menu; kept here after that (``noteRecent(_:)``).
     private(set) var recentPhotos = NSDocumentController.shared.recentDocumentURLs
 
     func clearRecentPhotos() {
         NSDocumentController.shared.clearRecentDocuments(nil)
         recentPhotos = []
+    }
+
+    /// Puts `urls` at the top of ``recentPhotos``, the last first, and tells AppKit's list. Not read
+    /// back from AppKit's list (#390): the main thread waits 20 to 26 ms for it at every open.
+    private func noteRecent(_ urls: [URL]) {
+        guard !urls.isEmpty else { return }
+        urls.forEach { NSDocumentController.shared.noteNewRecentDocumentURL($0) }
+        recentPhotos = Self.recent(recentPhotos, adding: urls,
+                                   keeping: NSDocumentController.shared.maximumRecentDocumentCount)
+    }
+
+    /// `list` with `urls` at its top, the last first, each once, and at most `count`: as AppKit
+    /// keeps its own. By the path, as a folder may come with its `/` or without.
+    static func recent(_ list: [URL], adding urls: [URL], keeping count: Int) -> [URL] {
+        var list = list
+        for url in urls {
+            list.removeAll { $0.pathComponents == url.pathComponents }
+            list.insert(url, at: 0)
+        }
+        return Array(list.prefix(count))
     }
 
     /// Opens the photo at `url` alone, in place of those open.
@@ -466,8 +490,7 @@ final class PhotoModel {
                 // What's to open again from Open Recent is what was opened by name: a folder, and
                 // of the photos the first, not the photo a folder starts on.
                 if addsToRecentPhotos {
-                    folders.forEach { NSDocumentController.shared.noteNewRecentDocumentURL($0) }
-                    recentPhotos = NSDocumentController.shared.recentDocumentURLs
+                    noteRecent(folders)
                 }
                 // A folder starts on the photo of it that was open last, if it's still there. Not
                 // photos opened by name, which start on the first.
@@ -877,8 +900,7 @@ final class PhotoModel {
                 // By the photo's own path, as ``open(_:)`` looks for it.
                 lastPhotos[url.deletingLastPathComponent().path(percentEncoded: false)] = url.lastPathComponent
                 if addsToRecentPhotos && notesRecent {
-                    NSDocumentController.shared.noteNewRecentDocumentURL(url)
-                    recentPhotos = NSDocumentController.shared.recentDocumentURLs
+                    noteRecent([url])
                 }
                 loadOriginal(of: url)
             } catch {
@@ -1699,8 +1721,8 @@ final class PhotoModel {
     }
 
     /// Renders the strips for the edit, unless they show it or are being made for it. Each frame is
-    /// a render of its own, so a change's preview waits on one frame at most; each strip shows once
-    /// all its frames are done.
+    /// a render of its own, so a change's preview waits on one frame at most; the strips show once
+    /// all their frames are done.
     private func renderStrips(engine: Engine) {
         let edit = edit
         guard edit != stripEdit, stripTask == nil else { return }
@@ -1708,12 +1730,11 @@ final class PhotoModel {
             // The frames' own times and waits, added up: between frames, a change's preview may go first.
             var time = EngineTime()
             var count = 0
+            // All of them at once, as one change: one by one, each evaluated the settings again (#390).
+            var made: [Controls.Strip: [CGImage]] = [:]
             do {
                 for strip in Controls.Strip.allCases {
-                    guard strip.applies(to: edit.controls, films: films) else {
-                        strips[strip] = nil
-                        continue
-                    }
+                    guard strip.applies(to: edit.controls, films: films) else { continue }
                     let span = range(of: strip)
                     var frames: [CGImage] = []
                     for frame in 0..<Self.framesPerStrip {
@@ -1728,9 +1749,10 @@ final class PhotoModel {
                         time += frameTime
                         try Task.checkCancellation()
                     }
-                    strips[strip] = frames
+                    made[strip] = frames
                     count += frames.count
                 }
+                strips = made
                 stripEdit = edit
                 stripTask = nil
                 note("Rendered \(count) thumbnails \(time.formatted())")

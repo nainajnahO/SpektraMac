@@ -41,7 +41,9 @@ struct SpektraMacApp: App {
 
 /// The menus' commands, but for the View menu's (``ViewCommands``). Of their own rather than in the
 /// scene's body, so a change to what they read evaluates them alone, not the windows too, and the
-/// tests can check what they read (#403). Nothing here reads the controls (#386).
+/// tests can check what they read (#403). Nothing here reads the controls (#386), nor what changes
+/// as a photo opens: the items that show it read it in views of their own (``SaveItems``), so an
+/// opening doesn't evaluate every menu again (#390).
 struct AppCommands: Commands {
     let model: PhotoModel
 
@@ -51,27 +53,9 @@ struct AppCommands: Commands {
         CommandGroup(after: .newItem) {
             Button("Open…", systemImage: "folder") { model.isImporting = true }
                 .keyboardShortcut("o", modifiers: .command)
-            Menu("Open Recent", systemImage: "clock") {
-                ForEach(model.recentPhotos, id: \.self) { url in
-                    Button(url.lastPathComponent) { model.open(url) }
-                }
-                Divider()
-                Button("Clear Menu") { model.clearRecentPhotos() }
-                    .disabled(model.recentPhotos.isEmpty)
-            }
+            OpenRecentMenu(model: model)
             Divider()
-            Button("Save…", systemImage: "square.and.arrow.down") { model.save() }
-                .keyboardShortcut("s", modifiers: .command)
-                .disabled(!model.canSave)
-            Button("Save Back to Original", systemImage: "arrow.uturn.backward.square") { model.saveBack() }
-                .keyboardShortcut("s", modifiers: [.command, .option])
-                .disabled(!model.canSaveBack)
-            Button("Export LUT…", systemImage: "cube") { model.exportLUT() }
-                .keyboardShortcut("e", modifiers: [.command, .shift])
-                .disabled(!model.canExportLUT)
-            Button("Cancel", systemImage: "xmark.circle") { model.cancel() }
-                .keyboardShortcut(".", modifiers: .command)
-                .disabled(!model.canCancel)
+            SaveItems(model: model)
         }
         // After Edit's Copy and Paste, which copy the finished photo: a look is every setting but the
         // exposure, and Photos' Copy and Paste Edits have these shortcuts.
@@ -92,21 +76,8 @@ struct AppCommands: Commands {
             Link("SpektraMac Help", destination: URL(string: "https://github.com/nainajnahO/SpektraMac/blob/main/docs/guide.md")!)
                 .keyboardShortcut("?", modifiers: .command)
         }
-        // The toolbar's Crop: ⌘K, as in Preview. Off keeps the crop. The turns as Preview's: in
-        // crop mode the part marked turns, otherwise the photo at once.
         CommandMenu("Image") {
-            Toggle("Crop", isOn: Binding { model.isCropping } set: { crops in
-                if crops { model.beginCropping() } else { model.endCropping() }
-            })
-            .keyboardShortcut("k")
-            .disabled(!model.canCrop)
-            Divider()
-            Button("Rotate Left") { model.turn(left: 1) }
-                .keyboardShortcut("l")
-                .disabled(!model.canTurn)
-            Button("Rotate Right") { model.turn(left: -1) }
-                .keyboardShortcut("r")
-                .disabled(!model.canTurn)
+            ImageItems(model: model)
         }
         CommandMenu("Preset") {
             Group {
@@ -141,8 +112,110 @@ private struct MakeDefaultButton: View {
     }
 }
 
+/// File › Open Recent: the photo just opened goes first in it.
+private struct OpenRecentMenu: View {
+    let model: PhotoModel
+
+    var body: some View {
+        Menu("Open Recent", systemImage: "clock") {
+            ForEach(model.recentPhotos, id: \.self) { url in
+                Button(url.lastPathComponent) { model.open(url) }
+            }
+            Divider()
+            Button("Clear Menu") { model.clearRecentPhotos() }
+                .disabled(model.recentPhotos.isEmpty)
+        }
+    }
+}
+
+/// File's items for the photo open, greyed out while it opens or saves. In a view of their own, as
+/// ``OpenRecentMenu`` and the other menus' items below are: read in ``AppCommands``' body, the
+/// three changes of an opening ("Opening…", the photo, its original) evaluated every menu again
+/// (#390).
+private struct SaveItems: View {
+    let model: PhotoModel
+
+    var body: some View {
+        Button("Save…", systemImage: "square.and.arrow.down") { model.save() }
+            .keyboardShortcut("s", modifiers: .command)
+            .disabled(!model.canSave)
+        Button("Save Back to Original", systemImage: "arrow.uturn.backward.square") { model.saveBack() }
+            .keyboardShortcut("s", modifiers: [.command, .option])
+            .disabled(!model.canSaveBack)
+        Button("Export LUT…", systemImage: "cube") { model.exportLUT() }
+            .keyboardShortcut("e", modifiers: [.command, .shift])
+            .disabled(!model.canExportLUT)
+        Button("Cancel", systemImage: "xmark.circle") { model.cancel() }
+            .keyboardShortcut(".", modifiers: .command)
+            .disabled(!model.canCancel)
+    }
+}
+
+/// The Image menu: the toolbar's Crop, ⌘K as in Preview, off keeping the crop; and the turns as
+/// Preview's, in crop mode of the part marked, otherwise of the photo at once.
+private struct ImageItems: View {
+    let model: PhotoModel
+
+    var body: some View {
+        Toggle("Crop", isOn: Binding { model.isCropping } set: { crops in
+            if crops { model.beginCropping() } else { model.endCropping() }
+        })
+        .keyboardShortcut("k")
+        .disabled(!model.canCrop)
+        Divider()
+        Button("Rotate Left") { model.turn(left: 1) }
+            .keyboardShortcut("l")
+            .disabled(!model.canTurn)
+        Button("Rotate Right") { model.turn(left: -1) }
+            .keyboardShortcut("r")
+            .disabled(!model.canTurn)
+    }
+}
+
+/// View › Show Original, as a click on the photo. Photos shows the original while M is held; a menu
+/// command switches.
+private struct ShowOriginalItem: View {
+    let model: PhotoModel
+
+    var body: some View {
+        Toggle("Show Original", isOn: Binding { model.showsOriginal } set: { model.showsOriginal = $0 })
+            .keyboardShortcut("m", modifiers: [])
+            .disabled(model.original == nil || model.isCropping)
+    }
+}
+
+/// View › Previous Photo and Next Photo, through the photos opened together, as ← and → on the
+/// canvas. With ⌘: unmodified, the arrows would be taken from the sliders and the fields.
+private struct StepItems: View {
+    let model: PhotoModel
+
+    var body: some View {
+        Button("Previous Photo") { model.step(by: -1) }
+            .keyboardShortcut("[")
+            .disabled(!model.canStep(by: -1))
+        Button("Next Photo") { model.step(by: 1) }
+            .keyboardShortcut("]")
+            .disabled(!model.canStep(by: 1))
+    }
+}
+
+/// View › Sort By: the order of the photos opened together, under Finder's names for its own:
+/// which of them a folder has there, an app isn't told.
+private struct SortByPicker: View {
+    let model: PhotoModel
+
+    var body: some View {
+        Picker("Sort By", selection: Binding { model.photoOrder } set: { model.sortPhotos(by: $0) }) {
+            ForEach(PhotoOrder.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+        }
+        .disabled(!model.canSortPhotos)
+    }
+}
+
 /// The View menu's commands for what the toolbar and the canvas do: Print or Film, the settings'
-/// tabs, zooming and the original. (Hiding the settings is ``InspectorCommands``'.)
+/// tabs, zooming and the original. (Hiding the settings is ``InspectorCommands``'.) Nothing here
+/// reads what changes as a photo opens, as in ``AppCommands``: the original and the photos to step
+/// through are read in views of their own (``ShowOriginalItem``, ``StepItems``) (#390).
 struct ViewCommands: Commands {
     let model: PhotoModel
     @FocusedValue(\.settingsCategory) private var category
@@ -184,31 +257,15 @@ struct ViewCommands: Commands {
                 .keyboardShortcut("0")
                 .disabled(canvasZoom?.fit == nil)
             Divider()
-            // As a click on the photo. Photos shows the original while M is held; a menu command
-            // switches.
-            Toggle("Show Original", isOn: Binding { model.showsOriginal } set: { model.showsOriginal = $0 })
-                .keyboardShortcut("m", modifiers: [])
-                .disabled(model.original == nil || model.isCropping)
+            ShowOriginalItem(model: model)
             Divider()
-            // Through the photos opened together, as ← and → on the canvas. With ⌘: unmodified,
-            // the arrows would be taken from the sliders and the fields.
-            Button("Previous Photo") { model.step(by: -1) }
-                .keyboardShortcut("[")
-                .disabled(!model.canStep(by: -1))
-            Button("Next Photo") { model.step(by: 1) }
-                .keyboardShortcut("]")
-                .disabled(!model.canStep(by: 1))
+            StepItems(model: model)
             // The toolbar's strip of them, while there are photos for it: the one way to hide it.
             Toggle("Show Thumbnails", isOn: Binding { showsThumbnails?.wrappedValue == true } set: {
                 showsThumbnails?.wrappedValue = $0
             })
                 .disabled(showsThumbnails == nil)
-            // The order of the photos opened together, under Finder's names for its own: which of
-            // them a folder has there, an app isn't told.
-            Picker("Sort By", selection: Binding { model.photoOrder } set: { model.sortPhotos(by: $0) }) {
-                ForEach(PhotoOrder.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-            }
-                .disabled(!model.canSortPhotos)
+            SortByPicker(model: model)
             Divider()
         }
     }
