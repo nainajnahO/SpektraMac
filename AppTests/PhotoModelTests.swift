@@ -33,6 +33,19 @@ final class PhotoModelTests {
 
     // MARK: A held slider
 
+    /// Open Recent: the photo just opened goes first, once, as AppKit's list keeps it (#390), and a
+    /// folder is the same with its `/` or without.
+    @Test(.tags(.logic)) func recentPhotosPutTheOpenedOneFirstOnce() {
+        let a = URL(filePath: "/Users/x/a.jpg")
+        let b = URL(filePath: "/Users/x/b.jpg")
+        let folder = URL(filePath: "/Users/x/Film/", directoryHint: .isDirectory)
+        let bare = URL(filePath: "/Users/x/Film", directoryHint: .notDirectory)
+        let list = [a, folder, b]
+        #expect(PhotoModel.recent(list, adding: [b], keeping: 10) == [b, a, folder])
+        #expect(PhotoModel.recent(list, adding: [bare], keeping: 10) == [bare, a, b])
+        #expect(PhotoModel.recent(list, adding: [b, folder], keeping: 2) == [folder, b])
+    }
+
     /// While a slider is held, a change renders only the preview; once it's let go, the screen-size
     /// render and the strips follow.
     @Test(.tags(.logic)) func heldSliderRendersOnlyPreviewsUntilLetGo() async throws {
