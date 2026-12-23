@@ -1082,7 +1082,8 @@ final class SpektraMacUITests: XCTestCase {
         var inWindow = window.flatMap(Self.elements(of:))
         let title = window.first?.title ?? ""
         // The settings, by their tabs: with several photos, the strip is the window's first scroll view.
-        if !inWindow.contains(where: { $0.elementType == .radioButton && $0.label == "Camera" }) {
+        // Crop mode has none (#430).
+        if !title.hasSuffix("– Cropping"), !inWindow.contains(where: { $0.elementType == .radioButton && $0.label == "Camera" }) {
             app.typeKey("i", modifierFlags: [.command, .control])
             putBack = true
         }

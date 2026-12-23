@@ -1037,7 +1037,18 @@ final class PhotoModel {
     private(set) var isLeavingCropMode = false
     /// What crop mode marks: the turns, the straightening and the part to keep, which is never nil
     /// there.
-    private(set) var markedFraming = Framing.whole
+    private(set) var markedFraming = Framing.whole {
+        didSet {
+            let kept = framingToKeep
+            if marksAChange != (kept != framingBeforeCropping) { marksAChange.toggle() }
+            if marksLessThanAll != (kept != .whole) { marksLessThanAll.toggle() }
+        }
+    }
+    /// Whether what's marked would change the photo's framing, and whether it's other than all of the
+    /// photo, unturned: for the toolbar's Done and Reset. Unlike ``markedFraming``, they don't change
+    /// at each step of a drag of the frame, which laid out the window's toolbar again (#430).
+    private var marksAChange = false
+    private var marksLessThanAll = false
     /// A straightening tape is being dragged or scrolled: the frame shows a fine grid.
     private(set) var isStraightening = false
     /// The angles that level the horizon Vision found in the open photo, for each quarter turn it
@@ -1114,8 +1125,9 @@ final class PhotoModel {
         endStraightening()
         markedBeforeStraightening = nil
         framingBeforeCropping = photo.framing
-        markedFraming = photo.framing
-        markedFraming.crop = photo.framing.crop ?? cropBounds
+        var marked = photo.framing
+        marked.crop = marked.crop ?? CGRect(origin: .zero, size: marked.turned(photo.wholeBounds.size))
+        markedFraming = marked
         frameIsSet = photo.framing.crop != nil
         let kept = keptCropShape
         let keptRatio = kept.shape.ratio(upright: kept.isUpright, typed: kept.typed, in: cropBounds.size)
@@ -1214,9 +1226,12 @@ final class PhotoModel {
         let size = cropBounds.size
         let middle = StraightenedPhoto(size: size, angle: angle)
             .straightened(StraightenedPhoto(size: size, angle: start.angle).unstraightened(CGPoint(x: crop.midX, y: crop.midY)))
-        markedFraming.angle = angle
-        markedFraming.crop = straightenedPhoto.fitted(CGRect(x: middle.x - crop.width / 2, y: middle.y - crop.height / 2,
-                                                             width: crop.width, height: crop.height))
+        // In one change: between two, what's marked would be the angle with the frame before it.
+        var marked = markedFraming
+        marked.angle = angle
+        marked.crop = StraightenedPhoto(size: size, angle: angle)
+            .fitted(CGRect(x: middle.x - crop.width / 2, y: middle.y - crop.height / 2, width: crop.width, height: crop.height))
+        markedFraming = marked
     }
 
     /// The angle, to a tenth, that levels the horizon Vision found in the photo turned as marked: nil
@@ -1301,7 +1316,7 @@ final class PhotoModel {
     /// Something to reset: what's marked isn't all of the photo, unturned.
     var canResetCrop: Bool {
         guard isCropping, !isLeavingCropMode else { return false }
-        return framingToKeep != .whole
+        return marksLessThanAll
     }
 
     /// Marks all of the photo again, unturned and unstraightened, in the shape it was shot in.
@@ -1322,7 +1337,7 @@ final class PhotoModel {
 
     /// What's marked differs from the framing as crop mode began: ``endCropping()`` would change it.
     var hasCropChanges: Bool {
-        isCropping && framingToKeep != framingBeforeCropping
+        isCropping && marksAChange
     }
 
     /// Ends crop mode, framing the photo as marked, in whole pixels: one step to undo. A crop of a

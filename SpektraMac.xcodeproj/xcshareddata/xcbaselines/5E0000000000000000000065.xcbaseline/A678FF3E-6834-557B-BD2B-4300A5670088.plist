@@ -174,7 +174,7 @@
 				<key>com.apple.dt.XCTMetric_CPU-nainajnahO.Tests.SpektraMac.cycles</key>
 				<dict>
 					<key>baselineAverage</key>
-					<real>1156101.522</real>
+					<real>1443050.599</real>
 					<key>baselineIntegrationDisplayName</key>
 					<string>Local Baseline</string>
 					<key>maxPercentRegression</key>
@@ -185,7 +185,7 @@
 				<key>com.apple.dt.XCTMetric_CPU-nainajnahO.Tests.SpektraMac.instructions_retired</key>
 				<dict>
 					<key>baselineAverage</key>
-					<real>2384533.405</real>
+					<real>2612777.473</real>
 					<key>baselineIntegrationDisplayName</key>
 					<string>Local Baseline</string>
 					<key>maxPercentRegression</key>
@@ -196,7 +196,7 @@
 				<key>com.apple.dt.XCTMetric_CPU-nainajnahO.Tests.SpektraMac.time</key>
 				<dict>
 					<key>baselineAverage</key>
-					<real>0.368</real>
+					<real>0.542</real>
 					<key>baselineIntegrationDisplayName</key>
 					<string>Local Baseline</string>
 					<key>maxPercentRegression</key>
@@ -207,7 +207,7 @@
 				<key>nainajnahO.SpektraMac.energy</key>
 				<dict>
 					<key>baselineAverage</key>
-					<real>837.238</real>
+					<real>875.195</real>
 					<key>baselineIntegrationDisplayName</key>
 					<string>Local Baseline</string>
 					<key>maxPercentRegression</key>
@@ -453,7 +453,7 @@
 				<key>com.apple.dt.XCTMetric_Hitch-SpektraMac.total.duration</key>
 				<dict>
 					<key>baselineAverage</key>
-					<real>1.102</real>
+					<real>0.248</real>
 					<key>baselineIntegrationDisplayName</key>
 					<string>Local Baseline</string>
 					<key>maxPercentRegression</key>

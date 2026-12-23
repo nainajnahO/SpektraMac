@@ -407,8 +407,9 @@ Xcode holds the frames' time late, at most twice its baseline; their number and 
 other units. Not none: each of XCUITest's clicks and moves of the pointer makes a hitch or two of its own, 33–42 ms over
 three with nothing animating, and hitches come in whole frames, so the spread isn't held either. In six runs, the
 strip's glide averaged 22 to 35 ms; a 50 ms wait planted on the main thread during it took it to 80 ms, and failed. Crop
-mode is late by about a second over its four steps (#430), which its baseline holds where it is. When a test fails,
-record what it does in Instruments' Animation Hitches template to see which frames were late and why.
+mode is late by about 250 ms over its four steps, from 1.1 s before #430, some 70 ms of it as XCUITest reads the window
+before a click. When a test fails, record what it does in Instruments' Animation Hitches template to see which frames
+were late and why.
 
 The strip's glide as a photo opens, by View › Next Photo, has no test: #390's freeze in it would fail one.
 

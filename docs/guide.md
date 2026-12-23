@@ -134,7 +134,7 @@ photo, saving, exporting a LUT, a preset), an alert says what and why.
 
 The toolbar's **Crop** button, or **Image › Crop** (⌘K, or C), starts crop mode. All of the original shows, fitted to
 the window, with a frame around the part to keep and the rest dimmed. The window's subtitle reads "Cropping", and the
-settings are greyed out meanwhile.
+settings are hidden meanwhile, so the photo has the whole window.
 
 ![Crop mode: an upright 4:5 frame on the photo, the rest dimmed, with a straightening tape at each side](images/cropping.webp)
 
