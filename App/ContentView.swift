@@ -30,6 +30,8 @@ struct ContentView: View {
     // read what changes as a photo opens, which evaluated it 7 times an opening: the title and the
     // line under it, Copy's photo and Crop read it in their own (``WindowTitle``,
     // ``CopiesFinishedPhoto``, ``CropToggle``), and the toolbar reads ``PhotoModel/hasPhoto`` (#390).
+    // Nor the part marked in crop mode, nor whether it has changed: the toolbar's crop buttons read
+    // that in their own (``CropButtons``, ``ResetAndCancel``) (#430).
     var body: some View {
         @Bindable var model = model
         let _ = Evaluations.areLogged ? Self._logChanges() : ()
@@ -85,13 +87,16 @@ struct ContentView: View {
             // On the right over the photo, as Photos' Adjust panel: the photo fits beside it and
             // shows through the inspector's glass when zoomed or moved under it (``ImageCanvas``),
             // as the inspector lies over the canvas rather than beside it. View › Hide Inspector
-            // hides it (``InspectorCommands``): the toolbar has no button for it.
-            .inspector(isPresented: $showsSettings) {
+            // hides it (``InspectorCommands``): the toolbar has no button for it. Not in crop mode,
+            // where the settings wait: under its glass, macOS drew the panel again at each frame, and
+            // crop mode missed about a third of its frames (#430).
+            .inspector(isPresented: Binding { showsSettings && !model.isCropping } set: { shows in
+                if !model.isCropping { showsSettings = shows }
+            }) {
                 SettingsPanel(category: category)
                     .background(HostingViewName(name: "Settings"))
-                    // Greyed out while the canvas shows the original, or the photo to crop: they set
-                    // the edit.
-                    .disabled(model.showsOriginal || model.isCropping)
+                    // Greyed out while the canvas shows the original: they set the edit.
+                    .disabled(model.showsOriginal)
                     .inspectorColumnWidth(290)
                     // A fixed width still lets a drag on the inspector's edge hide it, under a
                     // pointer that promises a resize: View › Hide Inspector is the way to hide it.
@@ -99,7 +104,7 @@ struct ContentView: View {
                     // In the inspector's own part of the toolbar, so centred over the panel. Only
                     // while it shows: macOS keeps a hidden inspector's toolbar items in the toolbar.
                     .toolbar {
-                        if showsSettings {
+                        if showsSettings && !model.isCropping {
                             ToolbarSpacer(.flexible)
                             ToolbarItem {
                                 Picker("Settings", selection: $category) {
@@ -111,6 +116,9 @@ struct ContentView: View {
                         }
                     }
             }
+            // Gone and back at once with crop mode: sliding, the panel took the photo through every size
+            // between, and crop mode's start and end missed twice the frames (#430).
+            .transaction(value: model.isCropping) { $0.disablesAnimations = true }
             // The window's content, around the photo's column and the inspector's.
             .background(HostingViewName(name: "Editor"))
             .onChange(of: undoManager, initial: true) { _, undoManager in
@@ -121,8 +129,9 @@ struct ContentView: View {
             .onChange(of: model.isCropping) { _, isCropping in
                 if !isCropping { focus = .canvas }
             }
-            // For the View menu (``ViewCommands``).
-            .focusedSceneValue(\.settingsCategory, $category)
+            // For the View menu (``ViewCommands``), whose tabs are greyed out in crop mode, which has
+            // no settings to show.
+            .focusedSceneValue(\.settingsCategory, model.isCropping ? nil : $category)
             .focusedSceneValue(\.showsSettings, $showsSettings)
             .dropDestination(for: URL.self) { urls, _ in
                 model.open(urls)
@@ -182,33 +191,7 @@ struct ContentView: View {
         // crop.
         if model.hasPhoto {
             ToolbarItem {
-                // The toolbar sizes an item, and its glass, to the new width at once. So the buttons
-                // have glass of their own, and while cropping the item is as wide as they are with
-                // Done from the start: Rotate Left stays at its right, and Crop beside it grows to
-                // the left into it. As toolbar items of their own, Rotate Left stood apart from Crop
-                // by the width kept for Done.
-                ZStack(alignment: .trailing) {
-                    if model.isCropping {
-                        HStack(spacing: Self.toolbarGlassSpacing) {
-                            CropToggle(showsDone: true)
-                            rotateLeftButton
-                        }
-                        .hidden()
-                        .accessibilityHidden(true)
-                    }
-                    HStack(spacing: Self.toolbarGlassSpacing) {
-                        // C as well as the Image menu's ⌘K, as in Photos: a menu item has one
-                        // shortcut. Not while a ratio or an angle is typed, as a C there would be
-                        // a typo.
-                        CropToggle(showsDone: model.hasCropChanges)
-                            .keyboardShortcut(focus?.isField == true ? nil : KeyboardShortcut("c", modifiers: []))
-                        if model.isCropping {
-                            rotateLeftButton
-                        }
-                    }
-                }
-                // Not as crop mode ends, when the toolbar changes around it at once.
-                .animation(model.isCropping ? .snappy(duration: 0.3) : nil, value: model.hasCropChanges)
+                CropButtons(isTyping: focus?.isField == true)
             }
             .sharedBackgroundVisibility(.hidden)
             ToolbarSpacer(.fixed)
@@ -218,20 +201,7 @@ struct ContentView: View {
         // In one group of glass, spaced as Print and Film are.
         if model.isCropping {
             ToolbarItem {
-                HStack(spacing: 3) {
-                    Button("Reset", role: .destructive) { model.resetCrop() }
-                        .disabled(!model.canResetCrop)
-                    Button("Cancel") { model.cancelCropping() }
-                        // While a ratio or an angle is typed, Esc leaves the field, not crop mode.
-                        .keyboardShortcut(focus?.isField == true ? nil : .cancelAction)
-                        .disabled(model.isLeavingCropMode)
-                }
-                // A group to assistive apps, which then find each button by its own title: without
-                // it the toolbar named both after the first, and Cancel was a second Reset.
-                .accessibilityElement(children: .contain)
-                .buttonStyle(ToolbarGroupButtonStyle())
-                .padding(4)
-                .glassEffect(in: .capsule)
+                ResetAndCancel(isTyping: focus?.isField == true)
             }
             .sharedBackgroundVisibility(.hidden)
         } else {
@@ -240,6 +210,89 @@ struct ContentView: View {
                 // Save and Share under one button: the thumbnails have the room they took.
                 MoreButton(model: model)
             }
+        }
+    }
+
+    /// The toolbar's Crop, and Rotate Left beside it while cropping.
+    ///
+    /// A view of its own, with Reset and Cancel's (``ResetAndCancel``), as Crop says Done and Reset
+    /// works once the crop changes: read in the window's body, a drag's first step or a turn laid out
+    /// the whole window again (#430).
+    private struct CropButtons: View {
+        /// A ratio or an angle is being typed.
+        let isTyping: Bool
+        @Environment(PhotoModel.self) private var model
+
+        var body: some View {
+            // The toolbar sizes an item, and its glass, to the new width at once. So the buttons
+            // have glass of their own, and while cropping the item is as wide as they are with
+            // Done from the start: Rotate Left stays at its right, and Crop beside it grows to
+            // the left into it. As toolbar items of their own, Rotate Left stood apart from Crop
+            // by the width kept for Done.
+            ZStack(alignment: .trailing) {
+                if model.isCropping {
+                    HStack(spacing: ContentView.toolbarGlassSpacing) {
+                        CropToggle(showsDone: true)
+                        rotateLeftButton
+                    }
+                    .hidden()
+                    .accessibilityHidden(true)
+                }
+                HStack(spacing: ContentView.toolbarGlassSpacing) {
+                    // C as well as the Image menu's ⌘K, as in Photos: a menu item has one
+                    // shortcut. Not while a ratio or an angle is typed, as a C there would be
+                    // a typo.
+                    CropToggle(showsDone: model.hasCropChanges)
+                        .keyboardShortcut(isTyping ? nil : KeyboardShortcut("c", modifiers: []))
+                    if model.isCropping {
+                        rotateLeftButton
+                    }
+                }
+            }
+            // Not as crop mode ends, when the toolbar changes around it at once.
+            .animation(model.isCropping ? .snappy(duration: 0.3) : nil, value: model.hasCropChanges)
+        }
+
+        /// While cropping, beside Crop: the photo turns as marked. The Image menu turns it either way, in
+        /// crop mode or not. In glass of its own, a circle as Crop is without Done (``CropToggle``).
+        private var rotateLeftButton: some View {
+            Button {
+                model.turn(left: 1)
+            } label: {
+                Image(systemName: "rotate.left")
+                    .imageScale(.large)
+                    .frame(width: ContentView.toolbarButtonHeight, height: ContentView.toolbarButtonHeight)
+                    .contentShape(.circle)
+                    .glassEffect(.regular.interactive(), in: .circle)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Rotate Left")
+            .disabled(!model.canTurn)
+            .help("Turn the photo a quarter to the left")
+        }
+    }
+
+    /// Reset and Cancel in the toolbar, while cropping.
+    private struct ResetAndCancel: View {
+        /// A ratio or an angle is being typed.
+        let isTyping: Bool
+        @Environment(PhotoModel.self) private var model
+
+        var body: some View {
+            HStack(spacing: 3) {
+                Button("Reset", role: .destructive) { model.resetCrop() }
+                    .disabled(!model.canResetCrop)
+                Button("Cancel") { model.cancelCropping() }
+                    // While a ratio or an angle is typed, Esc leaves the field, not crop mode.
+                    .keyboardShortcut(isTyping ? nil : .cancelAction)
+                    .disabled(model.isLeavingCropMode)
+            }
+            // A group to assistive apps, which then find each button by its own title: without
+            // it the toolbar named both after the first, and Cancel was a second Reset.
+            .accessibilityElement(children: .contain)
+            .buttonStyle(ToolbarGroupButtonStyle())
+            .padding(4)
+            .glassEffect(in: .capsule)
         }
     }
 
@@ -285,24 +338,6 @@ struct ContentView: View {
             .disabled(!model.canCrop)
             .help(model.isCropping ? "Keep the crop" : "Crop the photo")
         }
-    }
-
-    /// While cropping, beside Crop: the photo turns as marked. The Image menu turns it either way, in
-    /// crop mode or not. In glass of its own, a circle as Crop is without Done (``CropToggle``).
-    private var rotateLeftButton: some View {
-        Button {
-            model.turn(left: 1)
-        } label: {
-            Image(systemName: "rotate.left")
-                .imageScale(.large)
-                .frame(width: Self.toolbarButtonHeight, height: Self.toolbarButtonHeight)
-                .contentShape(.circle)
-                .glassEffect(.regular.interactive(), in: .circle)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Rotate Left")
-        .disabled(!model.canTurn)
-        .help("Turn the photo a quarter to the left")
     }
 
     /// How wide the toolbar's strip of thumbnails is: the room between Print | Film, in the middle
@@ -480,9 +515,6 @@ private struct ImageCanvas: View {
     /// In crop mode, a drag moves the photo under a frame fixed in the middle, as in Photos, rather
     /// than the frame over the photo: as it was chosen last, while the app is open.
     @State private var cropMovesPhoto = false
-    /// What's in Custom's field, and where it's selected.
-    @State private var typedRatio = ""
-    @State private var typedRatioSelection: TextSelection?
     /// The ratio Custom's field holds as it's clicked into empty: the last one kept while the app
     /// is open, 16:9 until one is. As typed, not as turned since.
     @State private var suggestedRatio = "16:9"
@@ -555,7 +587,7 @@ private struct ImageCanvas: View {
             }
             .overlay(alignment: .bottom) {
                 if model.isCropping {
-                    cropControls
+                    CropControls(movesPhoto: $cropMovesPhoto, suggestedRatio: $suggestedRatio, focus: focus)
                 }
             }
             // A tape at each side, clear of the frame's edges where they're the photo's, and of the
@@ -606,181 +638,6 @@ private struct ImageCanvas: View {
                 // Each change of the angle is a tenth or more: it's to a tenth.
                 return .alignment
             }
-    }
-
-    /// In crop mode, on the canvas over the foot of the photo, in glass as the toolbar's buttons
-    /// are: what a drag moves, and the shapes to keep to. The straightening tapes are at the
-    /// canvas's sides; Rotate, Reset and Cancel are in the toolbar.
-    private var cropControls: some View {
-        // Glass near glass is drawn together.
-        GlassEffectContainer(spacing: 10) {
-            HStack(spacing: 10) {
-                Picker("Drag", selection: $cropMovesPhoto.animation(.snappy(duration: 0.3))) {
-                    Label("Move Frame", systemImage: "crop").tag(false)
-                    Label("Move Photo", systemImage: "photo").tag(true)
-                }
-                .pickerStyle(.tabs)
-                .controlSize(.extraLarge)
-                .labelStyle(.iconOnly)
-                .labelsHidden()
-                .fixedSize()
-                .glassEffect()
-                .help("Drag the frame over the photo, or the photo under the frame")
-                cropShapes
-            }
-        }
-        // Once the crop is kept, they wait with the frame for the engine's crop.
-        .disabled(model.isLeavingCropMode)
-        // Clear of the frame's foot where it's the photo's: its edge is held below them.
-        .padding(.bottom, 24)
-    }
-
-    /// The crop's shapes in one group of glass, looking as the toolbar's Camera, Film and Print do:
-    /// the shape chosen on a grey capsule.
-    ///
-    /// That look off the toolbar is the `.tabs` picker style at the toolbar's size: `.segmented`
-    /// there has dividers and its choice in the accent colour. With `.tabs`, VoiceOver announces
-    /// the shapes as tabs. Not a menu: a SwiftUI menu has no action for assistive apps to press on
-    /// macOS 27, which fails the accessibility audit (#314).
-    ///
-    /// Custom's field lies over its tab, which is blank once Custom's chosen: a text field as a `.tabs`
-    /// picker's choice draws as an empty capsule, and beside the picker in its glass, the picker drew
-    /// a capsule of its own inside it.
-    private var cropShapes: some View {
-        Picker("Shape", selection: Binding { model.cropShape } set: { shape in
-            model.chooseCropShape(shape)
-            focus.wrappedValue = .canvas
-        }) {
-            ForEach(CropShape.allCases, id: \.self) { shape in
-                if shape == .custom && model.cropShape == .custom {
-                    Text(verbatim: " ").accessibilityLabel(shape.rawValue)
-                } else {
-                    Text(shape.rawValue)
-                }
-            }
-        }
-        .pickerStyle(.tabs)
-        .controlSize(.extraLarge)
-        .labelsHidden()
-        .fixedSize()
-        // Over Custom's tab: the first of the tabs, which are alike in width. Inside the glass, as
-        // over it, the field's text was drawn under it.
-        .overlay(alignment: .leading) {
-            GeometryReader { picker in
-                customShape.frame(width: picker.size.width / CGFloat(CropShape.allCases.count), height: picker.size.height)
-            }
-        }
-        .glassEffect()
-    }
-
-    /// Custom, a field for a ratio to keep the frame to, typed as the angle beside the tapes is
-    /// (``StraighteningRuler/reading(_:)``). Clicked into, the frame is free, and the field holds
-    /// its ratio selected, for typing to replace: empty, the last ratio kept (16:9 at first).
-    /// Return keeps the frame to the ratio in it, or frees it for none, and leaves the field. Esc
-    /// and Tab leave the field without that, what was typed dropped, and so does choosing another
-    /// shape.
-    ///
-    /// A field throughout, not a button that turns into one: SwiftUI didn't give the keyboard to
-    /// a field as it appeared, from the button's action or the field's `onAppear`.
-    private var customShape: some View {
-        // Empty, over its tab's "Custom" until it's chosen. No prompt: macOS shows the field's
-        // title for none.
-        TextField("Ratio", text: $typedRatio, selection: $typedRatioSelection, prompt: Text(verbatim: ""))
-            .textFieldStyle(.plain)
-            // Its own colour: left, as by Return, the field drew its ratio greyed out, unlike the
-            // shapes beside it.
-            .foregroundStyle(Color.primary)
-            .multilineTextAlignment(.center)
-            // Under the field's text and caret, the hint once chosen, dimmer than macOS draws a
-            // prompt on glass, where it looked typed. A prompt styled dimmer lost its centring.
-            .background {
-                if model.cropShape == .custom && typedRatio.isEmpty {
-                    Text(verbatim: suggestedRatio)
-                        .foregroundStyle(.tertiary)
-                        .accessibilityHidden(true)
-                }
-            }
-            .focused(focus, equals: .cropRatio)
-            // Named for assistive apps: the field's title didn't reach them, and the accessibility
-            // audit failed a field with no description.
-            .accessibilityLabel("Ratio")
-            .onSubmit {
-                // Emptied, the frame is free again. Not a ratio yet, as 16:, it's left as it was.
-                let ratio = Self.ratio(from: typedRatio)
-                if ratio != model.typedCropRatio, ratio != nil || typedRatio.isEmpty {
-                    model.typeCropRatio(ratio)
-                    if let ratio { suggestedRatio = Self.text(of: ratio) }
-                }
-                focus.wrappedValue = .canvas
-            }
-            .onExitCommand { focus.wrappedValue = .canvas }
-            // Tab leaves the field as Esc does. Left to macOS, it went on to the next field typed
-            // in: from the angle beside a tape to this one, which chose Custom.
-            .onKeyPress(keys: [.tab, backTab]) { _ in
-                focus.wrappedValue = .canvas
-                return .handled
-            }
-            .padding(.horizontal, 4)
-            .onChange(of: typedRatio) { typed, text in
-                let formatted = Self.formatted(text, typedAfter: typed)
-                // Changed again, it's kept to the ratio as formatted, with the caret at its end:
-                // left before a colon put after 16, the 9 typed next went before it and was dropped.
-                if formatted != text {
-                    typedRatio = formatted
-                    typedRatioSelection = TextSelection(insertionPoint: typedRatio.endIndex)
-                }
-            }
-            // As turned, and as crop mode starts at a ratio typed before.
-            .onChange(of: model.typedCropRatio, initial: true) { _, ratio in
-                if Self.ratio(from: typedRatio) != ratio { typedRatio = Self.text(of: ratio) }
-            }
-            .onChange(of: focus.wrappedValue) { _, focus in
-                if focus == .cropRatio {
-                    if model.cropShape != .custom { model.chooseCropShape(.custom) }
-                    if typedRatio.isEmpty { typedRatio = suggestedRatio }
-                    selectAllOnceClicked()
-                } else {
-                    // Left without Return, it shows the ratio the frame keeps to, not what was typed.
-                    typedRatio = Self.text(of: model.typedCropRatio)
-                }
-            }
-    }
-
-    /// `text` as Custom's field takes it, changed from `typed`: two digits at most each side of one
-    /// colon, and nothing else. The colon follows two digits as they're typed, and a third digit
-    /// goes after it; one digit, as for 4:5, needs the colon typed.
-    ///
-    /// Formatted here as it's typed: a SwiftUI field's format (`TextField(value:format:)`) applies
-    /// once the field is left or Return is pressed.
-    private static func formatted(_ text: String, typedAfter typed: String) -> String {
-        let isDigit = { (character: Character) in character.isASCII && character.isWholeNumber }
-        let sides = text.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
-        var width = sides[0].filter(isDigit)
-        var height = sides.count > 1 ? sides[1].filter(isDigit) : ""
-        var hasColon = sides.count > 1
-        if !hasColon, width.count > 2 {
-            height = String(width.dropFirst(2))
-            width = String(width.prefix(2))
-            hasColon = true
-        }
-        // Not as the colon after two digits is deleted, which would put it back.
-        if !hasColon, width.count == 2, text.count > typed.count {
-            hasColon = true
-        }
-        return hasColon ? "\(width.prefix(2)):\(height.prefix(2))" : width
-    }
-
-    /// Two whole numbers either side of a colon, greater than 0: as width and height.
-    private static func ratio(from text: String) -> CGSize? {
-        let sides = text.split(separator: ":", omittingEmptySubsequences: false).map { Int($0) }
-        guard sides.count == 2, let width = sides[0], let height = sides[1], width > 0, height > 0 else { return nil }
-        return CGSize(width: width, height: height)
-    }
-
-    /// `ratio` as Custom's field shows it, as 16:9: empty for none.
-    private static func text(of ratio: CGSize?) -> String {
-        guard let ratio else { return "" }
-        return "\(Int(ratio.width)):\(Int(ratio.height))"
     }
 
     private var canvas: some View {
@@ -1120,6 +977,198 @@ private struct ImageCanvas: View {
     }
 }
 
+/// In crop mode, on the canvas over the foot of the photo, in glass as the toolbar's buttons
+/// are: what a drag moves, and the shapes to keep to. The straightening tapes are at the
+/// canvas's sides; Rotate, Reset and Cancel are in the toolbar.
+///
+/// A view of its own, as the canvas changes at each step of a drag of the frame, and macOS measured
+/// both pickers again with it (#430).
+private struct CropControls: View {
+    @Environment(PhotoModel.self) private var model
+    /// A drag moves the photo rather than the frame (``ImageCanvas/cropMovesPhoto``).
+    @Binding var movesPhoto: Bool
+    /// The ratio Custom's field holds as it's clicked into empty (``ImageCanvas/suggestedRatio``).
+    @Binding var suggestedRatio: String
+    /// The window's keyboard focus: Custom's field, while a ratio is typed.
+    var focus: FocusState<ContentView.Focus?>.Binding
+    /// What's in Custom's field, and where it's selected.
+    @State private var typedRatio = ""
+    @State private var typedRatioSelection: TextSelection?
+
+    var body: some View {
+        let _ = Evaluations.areLogged ? Self._logChanges() : ()
+        // Glass near glass is drawn together.
+        GlassEffectContainer(spacing: 10) {
+            HStack(spacing: 10) {
+                Picker("Drag", selection: $movesPhoto.animation(.snappy(duration: 0.3))) {
+                    Label("Move Frame", systemImage: "crop").tag(false)
+                    Label("Move Photo", systemImage: "photo").tag(true)
+                }
+                .pickerStyle(.tabs)
+                .controlSize(.extraLarge)
+                .labelStyle(.iconOnly)
+                .labelsHidden()
+                .fixedSize()
+                .glassEffect()
+                .help("Drag the frame over the photo, or the photo under the frame")
+                cropShapes
+            }
+        }
+        // Once the crop is kept, they wait with the frame for the engine's crop.
+        .disabled(model.isLeavingCropMode)
+        // Clear of the frame's foot where it's the photo's: its edge is held below them.
+        .padding(.bottom, 24)
+    }
+
+    /// The crop's shapes in one group of glass, looking as the toolbar's Camera, Film and Print do:
+    /// the shape chosen on a grey capsule.
+    ///
+    /// That look off the toolbar is the `.tabs` picker style at the toolbar's size: `.segmented`
+    /// there has dividers and its choice in the accent colour. With `.tabs`, VoiceOver announces
+    /// the shapes as tabs. Not a menu: a SwiftUI menu has no action for assistive apps to press on
+    /// macOS 27, which fails the accessibility audit (#314).
+    ///
+    /// Custom's field lies over its tab, which is blank once Custom's chosen: a text field as a `.tabs`
+    /// picker's choice draws as an empty capsule, and beside the picker in its glass, the picker drew
+    /// a capsule of its own inside it.
+    private var cropShapes: some View {
+        Picker("Shape", selection: Binding { model.cropShape } set: { shape in
+            model.chooseCropShape(shape)
+            focus.wrappedValue = .canvas
+        }) {
+            ForEach(CropShape.allCases, id: \.self) { shape in
+                if shape == .custom && model.cropShape == .custom {
+                    Text(verbatim: " ").accessibilityLabel(shape.rawValue)
+                } else {
+                    Text(shape.rawValue)
+                }
+            }
+        }
+        .pickerStyle(.tabs)
+        .controlSize(.extraLarge)
+        .labelsHidden()
+        .fixedSize()
+        // Over Custom's tab: the first of the tabs, which are alike in width. Inside the glass, as
+        // over it, the field's text was drawn under it.
+        .overlay(alignment: .leading) {
+            GeometryReader { picker in
+                customShape.frame(width: picker.size.width / CGFloat(CropShape.allCases.count), height: picker.size.height)
+            }
+        }
+        .glassEffect()
+    }
+
+    /// Custom, a field for a ratio to keep the frame to, typed as the angle beside the tapes is
+    /// (``StraighteningRuler/reading(_:)``). Clicked into, the frame is free, and the field holds
+    /// its ratio selected, for typing to replace: empty, the last ratio kept (16:9 at first).
+    /// Return keeps the frame to the ratio in it, or frees it for none, and leaves the field. Esc
+    /// and Tab leave the field without that, what was typed dropped, and so does choosing another
+    /// shape.
+    ///
+    /// A field throughout, not a button that turns into one: SwiftUI didn't give the keyboard to
+    /// a field as it appeared, from the button's action or the field's `onAppear`.
+    private var customShape: some View {
+        // Empty, over its tab's "Custom" until it's chosen. No prompt: macOS shows the field's
+        // title for none.
+        TextField("Ratio", text: $typedRatio, selection: $typedRatioSelection, prompt: Text(verbatim: ""))
+            .textFieldStyle(.plain)
+            // Its own colour: left, as by Return, the field drew its ratio greyed out, unlike the
+            // shapes beside it.
+            .foregroundStyle(Color.primary)
+            .multilineTextAlignment(.center)
+            // Under the field's text and caret, the hint once chosen, dimmer than macOS draws a
+            // prompt on glass, where it looked typed. A prompt styled dimmer lost its centring.
+            .background {
+                if model.cropShape == .custom && typedRatio.isEmpty {
+                    Text(verbatim: suggestedRatio)
+                        .foregroundStyle(.tertiary)
+                        .accessibilityHidden(true)
+                }
+            }
+            .focused(focus, equals: .cropRatio)
+            // Named for assistive apps: the field's title didn't reach them, and the accessibility
+            // audit failed a field with no description.
+            .accessibilityLabel("Ratio")
+            .onSubmit {
+                // Emptied, the frame is free again. Not a ratio yet, as 16:, it's left as it was.
+                let ratio = Self.ratio(from: typedRatio)
+                if ratio != model.typedCropRatio, ratio != nil || typedRatio.isEmpty {
+                    model.typeCropRatio(ratio)
+                    if let ratio { suggestedRatio = Self.text(of: ratio) }
+                }
+                focus.wrappedValue = .canvas
+            }
+            .onExitCommand { focus.wrappedValue = .canvas }
+            // Tab leaves the field as Esc does. Left to macOS, it went on to the next field typed
+            // in: from the angle beside a tape to this one, which chose Custom.
+            .onKeyPress(keys: [.tab, backTab]) { _ in
+                focus.wrappedValue = .canvas
+                return .handled
+            }
+            .padding(.horizontal, 4)
+            .onChange(of: typedRatio) { typed, text in
+                let formatted = Self.formatted(text, typedAfter: typed)
+                // Changed again, it's kept to the ratio as formatted, with the caret at its end:
+                // left before a colon put after 16, the 9 typed next went before it and was dropped.
+                if formatted != text {
+                    typedRatio = formatted
+                    typedRatioSelection = TextSelection(insertionPoint: typedRatio.endIndex)
+                }
+            }
+            // As turned, and as crop mode starts at a ratio typed before.
+            .onChange(of: model.typedCropRatio, initial: true) { _, ratio in
+                if Self.ratio(from: typedRatio) != ratio { typedRatio = Self.text(of: ratio) }
+            }
+            .onChange(of: focus.wrappedValue) { _, focus in
+                if focus == .cropRatio {
+                    if model.cropShape != .custom { model.chooseCropShape(.custom) }
+                    if typedRatio.isEmpty { typedRatio = suggestedRatio }
+                    selectAllOnceClicked()
+                } else {
+                    // Left without Return, it shows the ratio the frame keeps to, not what was typed.
+                    typedRatio = Self.text(of: model.typedCropRatio)
+                }
+            }
+    }
+
+    /// `text` as Custom's field takes it, changed from `typed`: two digits at most each side of one
+    /// colon, and nothing else. The colon follows two digits as they're typed, and a third digit
+    /// goes after it; one digit, as for 4:5, needs the colon typed.
+    ///
+    /// Formatted here as it's typed: a SwiftUI field's format (`TextField(value:format:)`) applies
+    /// once the field is left or Return is pressed.
+    private static func formatted(_ text: String, typedAfter typed: String) -> String {
+        let isDigit = { (character: Character) in character.isASCII && character.isWholeNumber }
+        let sides = text.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
+        var width = sides[0].filter(isDigit)
+        var height = sides.count > 1 ? sides[1].filter(isDigit) : ""
+        var hasColon = sides.count > 1
+        if !hasColon, width.count > 2 {
+            height = String(width.dropFirst(2))
+            width = String(width.prefix(2))
+            hasColon = true
+        }
+        // Not as the colon after two digits is deleted, which would put it back.
+        if !hasColon, width.count == 2, text.count > typed.count {
+            hasColon = true
+        }
+        return hasColon ? "\(width.prefix(2)):\(height.prefix(2))" : width
+    }
+
+    /// Two whole numbers either side of a colon, greater than 0: as width and height.
+    private static func ratio(from text: String) -> CGSize? {
+        let sides = text.split(separator: ":", omittingEmptySubsequences: false).map { Int($0) }
+        guard sides.count == 2, let width = sides[0], let height = sides[1], width > 0, height > 0 else { return nil }
+        return CGSize(width: width, height: height)
+    }
+
+    /// `ratio` as Custom's field shows it, as 16:9: empty for none.
+    private static func text(of ratio: CGSize?) -> String {
+        guard let ratio else { return "" }
+        return "\(Int(ratio.width)):\(Int(ratio.height))"
+    }
+}
+
 /// Shift-Tab, which reaches a field's `onKeyPress` as this character, not as Tab with Shift held:
 /// with Tab alone handled, Shift-Tab still went from the angle beside a tape to Custom's ratio.
 private let backTab = KeyEquivalent("\u{19}")
@@ -1218,11 +1267,11 @@ private struct StraighteningRuler: View {
         ZStack(alignment: .topLeading) {
             Group {
                 // Both, one faded in over the other as the photo under it turns bright or dark.
-                tape(at: angle, ink: .white, shadow: .black.opacity(0.6))
+                Tape(side: side, height: height, angle: angle, ink: .white, shadow: .black.opacity(0.6))
                     .opacity(isOnBright ? 0 : 1)
-                tape(at: angle, ink: .black, shadow: .white.opacity(0.7))
+                Tape(side: side, height: height, angle: angle, ink: .black, shadow: .white.opacity(0.7))
                     .opacity(isOnBright ? 1 : 0)
-                needle
+                Needle(side: side)
                     .shadow(color: isOnBright ? .white.opacity(0.7) : .black.opacity(0.6), radius: 1)
             }
             .accessibilityHidden(true)
@@ -1328,7 +1377,7 @@ private struct StraighteningRuler: View {
     /// found it, near the needle and the angle beside it (``needleClearance``), or where it's faded
     /// out at the tape's ends.
     private func dotCentre(at angle: Double) -> CGPoint? {
-        guard let horizon = model.horizonAngle, let y = place(of: horizon, at: angle)?.y else { return nil }
+        guard let horizon = model.horizonAngle, let y = Self.place(of: horizon, at: angle, on: side, height: height)?.y else { return nil }
         guard abs(y - height / 2) > Self.needleClearance, y > height * 0.15, y < height * 0.85 else { return nil }
         // Beside the spine, on the numbers' side, clear of the ticks.
         let beside = Self.spineInset + 14
@@ -1360,53 +1409,69 @@ private struct StraighteningRuler: View {
     }
 
     /// A tick every degree, centred on the spine, longer every 5 and numbered every 10, on the edge
-    /// of a wheel (``place(of:at:)``): they close up and fade toward the tape's ends, the numbers
+    /// of a wheel (``place(of:at:on:height:)``): they close up and fade toward the tape's ends, the numbers
     /// squashed. Fine lines in `ink`, with a `shadow` to show where the photo is as light or dark as
     /// they are. The degrees to the right run up the right tape and down the left one.
-    private func tape(at angle: Double, ink: Color, shadow: Color) -> some View {
-        Canvas { context, size in
-            // Outwards from the spine, which faces the photo's middle.
-            let outwards: CGFloat = side == .leading ? -1 : 1
-            let spine = side == .leading ? size.width - Self.spineInset : Self.spineInset
-            let x = { (offset: CGFloat) in spine + outwards * offset }
-            let anchor: UnitPoint = side == .leading ? .trailing : .leading
-            let middle = size.height / 2
-            context.addFilter(.shadow(color: shadow, radius: 1))
-            for degree in -45...45 {
-                guard let spot = place(of: Double(degree), at: angle) else { continue }
-                let length: CGFloat = degree.isMultiple(of: 10) ? 12 : degree.isMultiple(of: 5) ? 8 : 4
-                var tick = Path()
-                tick.move(to: CGPoint(x: x(-length / 2), y: spot.y))
-                tick.addLine(to: CGPoint(x: x(length / 2), y: spot.y))
-                context.stroke(tick, with: .color(ink.opacity(spot.facing)), lineWidth: 0.75)
-                // Not beside the needle's reading, nor turned almost out of sight.
-                if degree.isMultiple(of: 10), abs(spot.y - middle) > 20, spot.facing > 0.1 {
-                    var label = context
-                    label.opacity = spot.facing
-                    label.translateBy(x: x(12), y: spot.y)
-                    label.scaleBy(x: 1, y: spot.facing)
-                    label.draw(Text(degree.formatted()).font(.system(size: 11, design: .monospaced)).foregroundStyle(ink),
-                               at: .zero, anchor: anchor)
+    ///
+    /// A view of its own, so it's drawn again only as the photo turns: the canvas's brightness under it
+    /// changes at each step of a drag of the frame, and drew both tapes again (#430).
+    private struct Tape: View {
+        let side: HorizontalEdge
+        let height: CGFloat
+        let angle: Double
+        let ink: Color
+        let shadow: Color
+
+        var body: some View {
+            let _ = Evaluations.areLogged ? Self._logChanges() : ()
+            Canvas { context, size in
+                // Outwards from the spine, which faces the photo's middle.
+                let outwards: CGFloat = side == .leading ? -1 : 1
+                let spine = side == .leading ? size.width - StraighteningRuler.spineInset : StraighteningRuler.spineInset
+                let x = { (offset: CGFloat) in spine + outwards * offset }
+                let anchor: UnitPoint = side == .leading ? .trailing : .leading
+                let middle = size.height / 2
+                context.addFilter(.shadow(color: shadow, radius: 1))
+                for degree in -45...45 {
+                    guard let spot = StraighteningRuler.place(of: Double(degree), at: angle, on: side, height: height) else { continue }
+                    let length: CGFloat = degree.isMultiple(of: 10) ? 12 : degree.isMultiple(of: 5) ? 8 : 4
+                    var tick = Path()
+                    tick.move(to: CGPoint(x: x(-length / 2), y: spot.y))
+                    tick.addLine(to: CGPoint(x: x(length / 2), y: spot.y))
+                    context.stroke(tick, with: .color(ink.opacity(spot.facing)), lineWidth: 0.75)
+                    // Not beside the needle's reading, nor turned almost out of sight.
+                    if degree.isMultiple(of: 10), abs(spot.y - middle) > 20, spot.facing > 0.1 {
+                        var label = context
+                        label.opacity = spot.facing
+                        label.translateBy(x: x(12), y: spot.y)
+                        label.scaleBy(x: 1, y: spot.facing)
+                        label.draw(Text(degree.formatted()).font(.system(size: 11, design: .monospaced)).foregroundStyle(ink),
+                                   at: .zero, anchor: anchor)
+                    }
                 }
             }
         }
     }
 
     /// A needle across the tape's middle in yellow, as the Camera app on iPhone marks its setting.
-    /// Drawn once over both of the tape's inks, with the shadow of the one showing (``body``).
-    private var needle: some View {
-        Canvas { context, size in
-            // Outwards from the spine.
-            let outwards: CGFloat = side == .leading ? -1 : 1
-            let spine = side == .leading ? size.width - Self.spineInset : Self.spineInset
-            let x = { (offset: CGFloat) in spine + outwards * offset }
-            let middle = size.height / 2
-            var needle = Path()
-            needle.move(to: CGPoint(x: x(-8), y: middle))
-            needle.addLine(to: CGPoint(x: x(14), y: middle))
-            context.stroke(needle, with: .color(.yellow), style: StrokeStyle(lineWidth: 2, lineCap: .round))
+    /// Drawn once over both of the tape's inks, with the shadow of the one showing (``StraighteningRuler/body``).
+    private struct Needle: View {
+        let side: HorizontalEdge
+
+        var body: some View {
+            Canvas { context, size in
+                // Outwards from the spine.
+                let outwards: CGFloat = side == .leading ? -1 : 1
+                let spine = side == .leading ? size.width - StraighteningRuler.spineInset : StraighteningRuler.spineInset
+                let x = { (offset: CGFloat) in spine + outwards * offset }
+                let middle = size.height / 2
+                var needle = Path()
+                needle.move(to: CGPoint(x: x(-8), y: middle))
+                needle.addLine(to: CGPoint(x: x(14), y: middle))
+                context.stroke(needle, with: .color(.yellow), style: StrokeStyle(lineWidth: 2, lineCap: .round))
+            }
+            .allowsHitTesting(false)
         }
-        .allowsHitTesting(false)
     }
 
     /// The angle beside the needle, in the needle's yellow: a field, so an angle can be typed in
@@ -1472,13 +1537,14 @@ private struct StraighteningRuler: View {
         return Double(number).flatMap { $0.isFinite ? $0 : nil }
     }
 
-    /// Where `degree` is down the tape, with the tape at `angle`, and how far it faces out of the
+    /// Where `degree` is down the tape on `side`, `height` high, with the tape at `angle`, and how far it faces out of the
     /// screen, from 1 at the middle toward 0. The tape is the edge of a wheel as tall as it is: the
     /// degrees close up and turn away toward its ends, and past them are out of sight (nil). A drag
     /// or scroll keeps up with them only at the middle.
-    private func place(of degree: Double, at angle: Double) -> (y: CGFloat, facing: CGFloat)? {
+    private static func place(of degree: Double, at angle: Double, on side: HorizontalEdge,
+                              height: CGFloat) -> (y: CGFloat, facing: CGFloat)? {
         let radius = height / 2
-        let turned = turn * (degree - angle) * Self.spacing / radius
+        let turned = turn(on: side) * (degree - angle) * spacing / radius
         guard abs(turned) < .pi / 2 else { return nil }
         return (radius - radius * sin(turned), cos(turned))
     }

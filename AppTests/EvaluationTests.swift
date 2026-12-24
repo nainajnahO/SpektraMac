@@ -144,6 +144,36 @@ extension PhotoModelTests {
             #expect(crop.isAtMost((window: 4, toolbar: 4, settings: 0, strip: 0)), "\(crop)")
         }
 
+        /// A drag of the crop's frame, whose first step makes Crop say Done and Reset work: no step
+        /// evaluates the menus, the window, its settings or the crop's pickers, or draws either
+        /// straightening tape again, and Crop's evaluated for the first alone (#430). Before, each step
+        /// evaluated the window and drew both tapes.
+        @Test(.tags(.logic)) func cropDrag() async throws {
+            try await open(1)
+            model.beginCropping()
+            try await settle()
+            let start = try await evaluations {
+                model.cropSelection = model.cropSelection.insetBy(dx: 40, dy: 40)
+            } until: { _ in true }
+            #expect(!start.menus && start.isAtMost((window: 0, toolbar: 0, settings: 0, strip: 0)), "\(start)")
+            // Counted here, so finding none in the rest of the drag means something.
+            #expect(start.crop >= 1 && start.pickers == 0 && start.tapes == 0, "\(start)")
+            let drag = try await evaluations {
+                for _ in 0..<5 {
+                    model.cropSelection = model.cropSelection.insetBy(dx: 10, dy: 10)
+                    try await Task.sleep(for: .milliseconds(50))
+                }
+            } until: { _ in true }
+            #expect(!drag.menus && drag.isAtMost((window: 0, toolbar: 0, settings: 0, strip: 0)), "\(drag)")
+            #expect(drag.crop == 0 && drag.pickers == 0 && drag.tapes == 0, "\(drag)")
+            #expect(drag.renders.isEmpty, "\(drag.renders)")
+            // So are the tapes and the pickers.
+            let turn = try await evaluations { model.straighten(to: 5) } until: { _ in true }
+            #expect(turn.tapes >= 1, "\(turn)")
+            let shape = try await evaluations { model.chooseCropShape(.square) } until: { _ in true }
+            #expect(shape.pickers >= 1, "\(shape)")
+        }
+
         /// Undo of a slider's change: a preview and the finished render, as the change did, and none of
         /// the menus, the toolbar or the strip. The window's subtitle follows the renders.
         @Test(.tags(.logic)) func undo() async throws {
@@ -228,6 +258,12 @@ extension PhotoModelTests {
             var copy: Int { views["CopiesFinishedPhoto", default: 0] }
             var crop: Int { views["ContentView.CropToggle", default: 0] }
 
+            /// Crop mode's straightening tapes, two on each side, one in each ink.
+            var tapes: Int { views["StraighteningRuler.Tape", default: 0] }
+
+            /// Crop mode's pickers: what a drag moves, and the shapes.
+            var pickers: Int { views["CropControls", default: 0] }
+
             /// Whether the window, the toolbar, the settings panel and the strip were each evaluated
             /// no more than `most` times.
             func isAtMost(_ most: (window: Int, toolbar: Int, settings: Int, strip: Int)) -> Bool {
@@ -236,7 +272,7 @@ extension PhotoModelTests {
 
             var description: String {
                 "menus \(menus), window \(window), toolbar \(toolbar), settings \(settings), strip \(strip), "
-                    + "title \(title), copy \(copy), crop \(crop), renders \(renders): \(changes)"
+                    + "title \(title), copy \(copy), crop \(crop), tapes \(tapes), pickers \(pickers), renders \(renders): \(changes)"
             }
         }
 
@@ -252,7 +288,9 @@ extension PhotoModelTests {
             } onChange: {
                 menus.withLock { $0 = true }
             }
-            let start = Date.now
+            // The log's clock was 12 ms behind this one, which left out what the action evaluated at once.
+            // Nothing is evaluated in the last of the wait before it (``settle()``).
+            let start = Date.now.addingTimeInterval(-0.1)
             let logged = model.log.count
             try await action()
             try await until { done(messages(since: logged)) }
