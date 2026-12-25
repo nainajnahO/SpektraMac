@@ -276,7 +276,8 @@ struct ViewCommands: Commands {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Launched by the UI tests (`-UITesting YES`), the app starts from the film's defaults, in
     /// settings of its own emptied at each launch, with its windows at their default size, and
-    /// leaves its photos out of Open Recent and their edits unkept: a test build from Xcode shares
+    /// leaves its photos out of Open Recent and their edits unkept, and its log's times are all
+    /// midnight (``PhotoModel/LogEntry/time``): a test build from Xcode shares
     /// the installed app's container (`tools/test.sh`'s has a bundle id of its own), and a run
     /// leaves its settings as they were (#337).
     static let isUITesting = UserDefaults.standard.bool(forKey: "UITesting")

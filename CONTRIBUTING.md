@@ -298,7 +298,8 @@ automationmodetool enable-automationmode-without-authentication
 
 They launch the app as it's installed for you, but with `-UITesting YES`: it starts from the film's defaults, in
 settings of its own that it empties at each launch, with its windows at their default size, and leaves the photo each
-test opens (as Finder's Open With does) out of File › Open Recent. So the tests don't depend on how you last left the
+test opens (as Finder's Open With does) out of File › Open Recent. Every line in its Log window says midnight, as the
+audit's contrast check misreads some digits (#420). So the tests don't depend on how you last left the
 app, and a run leaves your settings and Open Recent as they were. The audit sets the app's appearance itself
 (`-UITestAppearance light` or `dark`), so it checks both whatever your Mac's is. Each test starts with the main window
 alone, not the windows the app had open, and what's kept per window, such as which settings tab shows, may change.
