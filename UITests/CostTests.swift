@@ -105,16 +105,34 @@ extension SpektraMacUITests {
 
     /// A photo open and nothing touched for 10 seconds costs next to nothing: within the budgets
     /// below, rather than a baseline, as a percentage of next to nothing is noise. A timer is
-    /// caught by its wakeups, even one that does nothing when it fires.
+    /// caught by its wakeups, even one that does nothing when it fires. An icon that comes or goes
+    /// in the Dock, such as Handoff's, resizes it, and macOS has every app lay out its windows
+    /// again: up to 147 mJ and 23 wakeups that aren't the app's own. The app is then launched
+    /// and left alone again, as a wait begun later after its launch has fewer wakeups.
     @MainActor func testCostOfTheAppLeftAlone() throws {
+        for _ in 1...3 {
+            if try measureLeftAlone() { return }
+        }
+        XCTFail("the Dock changed size in each of 3 tries, so the app was never left alone for 10 s")
+    }
+
+    /// Holds the app to the budgets left alone, or gives false if the Dock changed size meanwhile.
+    @MainActor private func measureLeftAlone() throws -> Bool {
         try launch()
         defer { quit() }
+        // Its first icon moves as the Dock changes size.
+        let dockIcon = XCUIApplication(bundleIdentifier: "com.apple.dock").dockItems.firstMatch
         Thread.sleep(forTimeInterval: 3)
         let process = try XCTUnwrap(launchedProcess(), "the app's process")
-        let (before, gpuTimeBefore) = (try usage(of: process), gpuTime(of: process))
+        let iconFrame = dockIcon.frame
+        let (start, before, gpuTimeBefore) = (Date.now, try usage(of: process), gpuTime(of: process))
         // It has rendered its photo: none at all means it can't be read.
         guard gpuTimeBefore > 0 else { throw GPUTimeError(process: process) }
-        Thread.sleep(forTimeInterval: 10)
+        // Each second, as an icon can come and go within the 10.
+        for second in 1...10 {
+            Thread.sleep(until: start + TimeInterval(second))
+            if dockIcon.frame != iconFrame { return false }
+        }
         let (after, gpuTimeAfter) = (try usage(of: process), gpuTime(of: process))
         let cpu = Double(after.ri_user_time + after.ri_system_time - before.ri_user_time - before.ri_system_time) * timebase / 1e9
         let energy = Double(after.ri_energy_nj - before.ri_energy_nj) / 1e6
@@ -124,6 +142,25 @@ extension SpektraMacUITests {
         XCTAssertLessThan(gpu, idleGPUBudget, "GPU time left alone for 10 s, in seconds")
         XCTAssertLessThanOrEqual(after.ri_interrupt_wkups - before.ri_interrupt_wkups, idleWakeupBudget,
                                  "the app's threads woken left alone for 10 s")
+        return true
+    }
+
+    /// A drag of the exposure off its metering dot, whose colour it changes, leaves nothing going
+    /// once its renders are done: SwiftUI once kept the window redrawing for two seconds after the
+    /// press, over 120 wakeups in the second measured here (#425).
+    @MainActor func testCostAfterADragOffAMeteringDot() throws {
+        try launch()
+        defer { quit() }
+        showTab(.camera)
+        Thread.sleep(forTimeInterval: 3)
+        let process = try XCTUnwrap(launchedProcess(), "the app's process")
+        dragExposure(from: 0.5, to: 0.52)
+        Thread.sleep(forTimeInterval: 0.5)
+        let before = try usage(of: process)
+        Thread.sleep(forTimeInterval: 1)
+        let after = try usage(of: process)
+        XCTAssertLessThanOrEqual(after.ri_interrupt_wkups - before.ri_interrupt_wkups, idleWakeupBudget,
+                                 "the app's threads woken in a second after a drag")
     }
 
     // MARK: Measuring

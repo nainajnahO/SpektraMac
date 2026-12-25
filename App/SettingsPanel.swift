@@ -1071,7 +1071,10 @@ private struct HeldDrag: ViewModifier {
                         hold = begun
                         tellModel(begun, isHeld: true)
                     }
-                    moved(drag)
+                    // SwiftUI tracks the velocity of what a drag changes, for an animation to go on at.
+                    // Nothing here does, and a metering dot whose colour a drag changed kept the window
+                    // redrawing for two seconds, every frame the same (#425).
+                    withTransaction(\.tracksVelocity, false) { moved(drag) }
                 }
                 .onEnded { end($0) })
             // A drag cut off as the control goes (its window closed, say) never ends otherwise.
