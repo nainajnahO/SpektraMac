@@ -207,7 +207,7 @@ extension SpektraMacUITests {
     /// Drags the Camera tab's exposure strip from a click at `start` to `end`, parts of its width, as
     /// a person does: the click puts the exposure there. XCUITest's `adjust(toNormalizedSliderPosition:)`
     /// drags again when it lands off its place, which made one step cost twice another.
-    @MainActor private func dragExposure(from start: Double, to end: Double) {
+    @MainActor func dragExposure(from start: Double, to end: Double) {
         let strip = panel.sliders["Exposure"]
         strip.coordinate(withNormalizedOffset: CGVector(dx: start, dy: 0.5))
             .click(forDuration: 0.1, thenDragTo: strip.coordinate(withNormalizedOffset: CGVector(dx: end, dy: 0.5)))

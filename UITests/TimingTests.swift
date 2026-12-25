@@ -125,7 +125,7 @@ extension SpektraMacUITests {
     /// the canvas shows for half a second, rather than what the app is doing. Until a preview
     /// shows, the subtitle still says what the canvas showed before it: a render about to start
     /// says so in less.
-    @MainActor private func waitTillDone(showing name: String? = nil) {
+    @MainActor func waitTillDone(showing name: String? = nil) {
         let window = app.windows["main"]
         let deadline = Date.now + 60
         var done: (title: String, since: Date)?
@@ -148,7 +148,7 @@ extension SpektraMacUITests {
     /// Opens File › Save…'s panel and fills it in to save `name` in the test's folder, short of
     /// pressing Save. Go to Folder, given a file's path, opens its folder and puts its name in: the
     /// panel's own fields take seconds to find.
-    @MainActor private func fillSavePanel(name: String) -> URL {
+    @MainActor func fillSavePanel(name: String) -> URL {
         app.typeKey("s", modifierFlags: .command)
         XCTAssert(app.sheets.firstMatch.waitForExistence(timeout: 10), "the Save panel")
         app.typeKey("g", modifierFlags: [.command, .shift])

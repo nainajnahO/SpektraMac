@@ -46,7 +46,7 @@ The tests run from five test plans of the shared SpektraMac scheme:
   the app's logic tests and its pictures, in `AppTests/`, under Metal's validation. About a minute and a half once
   built.
 - **Slow**, [`Slow.xctestplan`](Slow.xctestplan), for when you can leave the Mac alone: the UI tests, in `UITests/`.
-  About twenty-nine and a half minutes, and they take over the screen.
+  About thirty-one minutes, and they take over the screen.
 - **Sanitizers**, [`Sanitizers.xctestplan`](Sanitizers.xctestplan), with the Slow plan: the engine's and the app's
   tests again, all but the pictures, under Address and Undefined Behavior Sanitizer (see [Runtime checks](#runtime-checks)). About three
   minutes.
@@ -287,7 +287,7 @@ XCUITest can't read a menu item's shortcut, so `testMenuShortcuts` lists them: a
 `testWhatTheControlsDo` checks what the walk can only see as a change: Show Original, Redo, Make Default, Restore
 Factory Defaults, Rotate Left and Quit.
 
-They take over the screen for about twenty-nine and a half minutes, eleven and a half of them pressing every control, so
+They take over the screen for about thirty-one minutes, eleven and a half of them pressing every control, so
 run them when you can leave the Mac alone. macOS lets a test drive an app only in Automation Mode, and by default turning it on
 asks for an administrator's password each time. Once, in Terminal, run this and enter your password, and after that
 the tests run unattended:
@@ -312,6 +312,19 @@ must be as they were after. To add one, add a test that writes it and calls `exp
 `tools/test.sh` fails a run in which the tests' copy of the app crashed, even where a test missed it: it looks for a
 crash report of it (bundle id `nainajnahO.Tests.SpektraMac`) in `~/Library/Logs/DiagnosticReports` written since the
 run began.
+
+`testNothingLeaks` uses the app (it opens photos, drags a slider, crops, saves, and opens and closes the Log and
+Settings windows, twice) and then holds it open while `tools/test.sh` runs macOS's `leaks` on it, which the sandboxed
+test runner can't. The run fails if memory allocated by the app's code or the engine's leaked, and names what leaked and
+the function that allocated it. Apple's frameworks leak a little of their own, which doesn't count: a leaked
+block is left out only if its type isn't the app's and none of the app's functions was running when it was allocated,
+`main` aside. The report and the memory graph (`open <the folder>/Slow.leaks-1.memgraph`, in Xcode) are in the folder
+the script names. Run without the script, as in Xcode, the test is skipped. When you add something a person can do in the
+app that keeps memory, such as a window, add it to the test.
+
+`leaks` finds memory nothing points to any more. It can't see a Metal buffer or texture the engine never releases, as
+Metal keeps a list of them all: those show in the memory the timing tests hold to baselines (How long each action takes).
+Nor does it see memory the app still points to but no longer needs.
 
 ### What each action costs
 
