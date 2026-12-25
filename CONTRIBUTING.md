@@ -343,6 +343,9 @@ baseline.
 
 Left alone for 10 seconds with a photo open, the app is held to budgets instead, on any Mac: 0.1 s of CPU, 100 mJ,
 10 ms of GPU, and 17 wakeups of its threads, which a timer firing each second goes over even when it does nothing.
+An icon that comes or goes in the Dock meanwhile, such as Handoff's, resizes it, and macOS has every app lay out its
+windows again, which goes over them too: the test then launches the app and leaves it alone again, three times at most.
+The second after a drag that takes the exposure off its metering dot is held to the same 17 wakeups.
 
 After a change that makes an action cost more on purpose, record new baselines and commit them with it: let the Mac
 idle for 10 minutes, run `tools/test.sh --slow`, then `tools/record-baselines.py` with the `Slow.log` in the Logs
