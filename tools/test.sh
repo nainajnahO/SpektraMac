@@ -9,8 +9,8 @@
 # over its floor. Fails when a test fails, when a test or one of its arguments was cancelled or skipped, or
 # when a target of a plan ran no test: Xcode calls a run passed with tests skipped, as the parity tests are
 # without their reference data, and says TEST SUCCEEDED when a filter matches nothing. Fails too when the
-# app crashed during the run. Prints what failed and what didn't run; the full log and the result bundles
-# stay in the folder it names.
+# app crashed during the run, or with --slow, leaked. Prints what failed and what didn't run; the full log
+# and the result bundles stay in the folder it names.
 #
 # Then it runs the plan's tests that the branch adds or changes again, each in a run of its own, until one
 # fails, so that a test that fails one run in five doesn't merge on a lucky run (#401). A test plan repeats
@@ -89,16 +89,81 @@ fi
 
 # xcodebuild hands the tests each TEST_RUNNER_ variable without its prefix.
 export TEST_RUNNER_SPEKTRA_GOLDEN=${SPEKTRA_GOLDEN:-$(dirname "$git_directory")/golden}
+# testNothingLeaks holds the app open for watch_for_leaks (below), and is skipped without it.
+export TEST_RUNNER_SPEKTRA_LEAKS=1
+
+# Runs `leaks` on the app each time testNothingLeaks, in the run of result bundle `name`, says it holds it
+# open, then says it's done, by Darwin notifications (#408). The UI tests' runner can't run it itself, as
+# it's sandboxed, nor can `leaks --atExit`, which launches the app itself. The memory graph is kept for a
+# look at the leaks in Xcode.
+watch_for_leaks() {
+    local name=$1 number=0 process report
+    while read -r; do
+        number=$((number + 1))
+        report="$logs/$name.leaks-$number"
+        # The tests' copy alone is launched with -UITesting.
+        process=$(pgrep -f 'MacOS/SpektraMac .*-UITesting YES' || true)
+        # `leaks` fails when it finds one, so check_leaks tells by what it wrote whether it worked.
+        leaks -quiet -outputGraph="$report.memgraph" "$process" > "$report.txt" 2>&1 || true
+        leaks -quiet -list "$report.memgraph" >> "$report.txt" 2>&1 || true
+        notifyutil -p nainajnahO.Tests.SpektraMac.leaks-checked > /dev/null
+    done
+}
+
+# Fails the run on what `leaks` found of the app's or the engine's in the run of result bundle `name`.
+# Apple's frameworks leak too, as two blocks of 48 bytes for each Open or Save panel used, and those don't
+# count. A leaked block is theirs only if its type isn't the app's and no function of the app's, or of the
+# engine's, which is linked into it, was running when it was allocated. `main` doesn't count as one, as
+# everything on the main thread runs in it. A block that `leaks` can't say that of counts as the app's.
+check_leaks() {
+    local name=$1 report leaked
+    for report in "$logs/$name".leaks-*.txt; do
+        [[ -e $report ]] || continue
+        if ! grep -q ' leaks\{0,1\} for ' "$report"; then
+            echo "leaks couldn't check the app:"
+            tail -5 "$report"
+            status=1
+            continue
+        fi
+        leaked=$(awk '
+            function check_block() {
+                if (block == "") return
+                place = ""
+                count = split(stack, frames, " \\| ")
+                for (i = 1; i <= count; i++) {
+                    if (frames[i] ~ /\(Spektra(Mac|Engine)\)/ && frames[i] !~ /\(SpektraMac\) main( |$)/) place = frames[i]
+                }
+                if (place == "" && stack != "" && block !~ /  Spektra(Mac|Engine)$/) return
+                sub(/.*\(Spektra(Mac|Engine)\) /, "", place)
+                sub(/.*zone: [^ ]+ +/, "", block)
+                sub(/  .*/, "", block)
+                print "✘ " block ", allocated in " (place != "" ? place : stack != "" ? "macOS\047s code" : "an unknown place")
+            }
+            /^Leak: / { check_block(); block = $0; stack = "" }
+            /^\tCall stack: / { stack = $0 }
+            END { check_block() }' "$report" | sort | uniq -c)
+        if [[ -n $leaked ]]; then
+            echo "The app leaked these, each with how many ($report):"
+            echo "$leaked"
+            status=1
+        fi
+    done
+}
 
 # Runs xcodebuild's `action` on the plan, into the result bundle `name`, stopping it after the time limit.
 # Sets `xcodebuild_passed` for that run alone: once set for a failed run, it said each plan after it failed.
 run() {
-    local action=$1 name=$2 code=0
+    local action=$1 name=$2 code=0 watcher
     shift 2
     xcodebuild_passed=true
+    # Ends by itself if the script is stopped before it can end it.
+    timeout "$((limit + 120))" notifyutil -w nainajnahO.Tests.SpektraMac.check-leaks 9>&- > >(watch_for_leaks "$name" 9>&-) &
+    watcher=$!
     timeout -s INT -k 60 "$limit" xcodebuild "$action" -project "$repo/SpektraMac.xcodeproj" -scheme SpektraMac -testPlan "$plan" \
         -destination 'platform=macOS' -configuration Release ENABLE_TESTABILITY=YES SPEKTRA_BUNDLE_ID_GROUP=.Tests \
         -resultBundlePath "$logs/$name.xcresult" "$@" > "$logs/$name.log" 2>&1 9>&- || code=$?
+    kill "$watcher"
+    wait "$watcher" 2> /dev/null || true
     if (( code == 124 )); then
         echo "xcodebuild didn't finish within $((limit / 60)) minutes: stopped it"
         status=1
@@ -134,6 +199,7 @@ check() {
         echo "$not_run"
         status=1
     fi
+    check_leaks "$name"
 }
 
 # Runs the plan's tests that the branch adds or changes again, until one fails.

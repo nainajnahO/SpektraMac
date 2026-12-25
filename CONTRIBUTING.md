@@ -313,6 +313,19 @@ must be as they were after. To add one, add a test that writes it and calls `exp
 crash report of it (bundle id `nainajnahO.Tests.SpektraMac`) in `~/Library/Logs/DiagnosticReports` written since the
 run began.
 
+`testNothingLeaks` uses the app (it opens photos, drags a slider, crops, saves, and opens and closes the Log and
+Settings windows, twice) and then holds it open while `tools/test.sh` runs macOS's `leaks` on it, which the sandboxed
+test runner can't. The run fails if memory allocated by the app's code or the engine's leaked, and names what leaked and
+the function and line that allocated it. Apple's frameworks leak a little of their own, which doesn't count: a leaked
+block is left out only if its type isn't the app's and none of the app's functions was running when it was allocated,
+`main` aside. The report and the memory graph (`open <the folder>/Slow.leaks-1.memgraph`, in Xcode) are in the folder
+the script names. Run without the script, as in Xcode, the test is skipped. When you add something a person can do in the
+app that keeps memory, such as a window, add it to the test.
+
+`leaks` finds memory nothing points to any more. It can't see a Metal buffer or texture the engine never releases, as
+Metal keeps a list of them all: those show in the memory the timing tests hold to baselines (How long each action takes).
+Nor does it see memory the app still points to but no longer needs.
+
 ### What each action costs
 
 `UITests/CostTests.swift`, in the Slow plan, measures what each action costs the app: a step and a drag of the

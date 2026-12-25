@@ -1,5 +1,6 @@
 import AppKit
 import ImageIO
+import notify
 import UniformTypeIdentifiers
 import Vision
 import XCTest
@@ -1244,6 +1245,54 @@ final class SpektraMacUITests: XCTestCase {
         app.menus.allElementsBoundByIndex.first { $0.menuItems.firstMatch.isHittable }
     }
 
+    // MARK: Leaks
+
+    /// Nothing the app was used for leaks (#408): it opens photos, goes to the next, drags a slider,
+    /// crops, saves, and opens and closes its other windows, twice, then stays open while
+    /// `tools/test.sh`, outside this runner's sandbox, runs `leaks` on it. The two tell each other
+    /// by Darwin notifications, as neither may read the other's files.
+    @MainActor func testNothingLeaks() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["SPEKTRA_LEAKS"] != nil, "only tools/test.sh can run `leaks`")
+        // Where each block was allocated, for `leaks` to say, and freed blocks written over, so that
+        // a pointer left in one doesn't hide a leak.
+        try launch(environment: ["MallocStackLogging": "lite", "MallocScribble": "1"])
+        defer { quit() }
+        let window = app.windows["main"]
+        for time in 1...2 {
+            openInApp([try writePhoto(named: "Alone \(time).jpg")])
+            waitTillDone(showing: "Alone \(time).jpg")
+            showTab(.camera)
+            dragExposure(from: 0.3, to: 0.6 + 0.1 * Double(time))
+            waitTillDone()
+            app.typeKey("k", modifierFlags: .command)
+            XCTAssert(window.buttons["Rotate Left"].waitForExistence(timeout: 10), "crop mode")
+            window.buttons["Rotate Left"].click()
+            app.typeKey("k", modifierFlags: .command)
+            XCTAssert(window.buttons["Rotate Left"].waitForNonExistence(timeout: 10), "out of crop mode")
+            waitTillDone()
+            let saved = fillSavePanel(name: "Saved \(time).jpg")
+            app.typeKey(.return, modifierFlags: [])
+            waitTillDone()
+            XCTAssert(FileManager.default.fileExists(atPath: saved.path(percentEncoded: false)), "\(saved.lastPathComponent) saved")
+            for (name, key, modifiers) in [("Log", "l", [.command, .option]), ("com_apple_SwiftUI_Settings_window", ",", .command)]
+                as [(String, String, XCUIElement.KeyModifierFlags)] {
+                app.typeKey(key, modifierFlags: modifiers)
+                XCTAssert(app.windows[name].waitForExistence(timeout: 5), "\(name) open")
+                app.typeKey("w", modifierFlags: .command)
+                XCTAssert(app.windows[name].waitForNonExistence(timeout: 5), "\(name) closed")
+            }
+            openInApp(try (1...3).map { try writePhoto(named: "Together \(time).\($0).jpg") })
+            waitTillDone(showing: "Together \(time).1.jpg")
+            chooseFromViewMenu("Next Photo")
+            waitTillDone(showing: "Together \(time).2.jpg")
+        }
+        Thread.sleep(forTimeInterval: 2)
+
+        let checked = XCTDarwinNotificationExpectation(notificationName: "nainajnahO.Tests.SpektraMac.leaks-checked")
+        notify_post("nainajnahO.Tests.SpektraMac.check-leaks")
+        wait(for: [checked], timeout: 120)
+    }
+
     // MARK: Accessibility
 
     /// The accessibility audit (missing labels, contrast, hit areas, clipped text…) of the main window
@@ -1417,9 +1466,9 @@ final class SpektraMacUITests: XCTestCase {
     /// The settings tabs, in order: ⌥⌘1, ⌥⌘2 and ⌥⌘3 show them.
     enum Tab: Int, CaseIterable { case camera = 1, film, print }
 
-    /// Launches the app, in `appearance` if given, and opens `photos` photos in it together: the
-    /// first of them shows.
-    @MainActor func launch(appearance: String? = nil, photos: Int = 1) throws {
+    /// Launches the app, in `appearance` and with `environment` if given, and opens `photos` photos in
+    /// it together: the first of them shows.
+    @MainActor func launch(appearance: String? = nil, photos: Int = 1, environment: [String: String] = [:]) throws {
         continueAfterFailure = true
         folder = URL.temporaryDirectory.appending(path: "SpektraMacUITests-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -1428,6 +1477,7 @@ final class SpektraMacUITests: XCTestCase {
         // open them again, such as the Log window the audit leaves open (#324).
         app.launchArguments = ["-ApplePersistenceIgnoreState", "YES", "-UITesting", "YES"]
             + (appearance.map { ["-UITestAppearance", $0] } ?? [])
+        app.launchEnvironment = environment
         app.launch()
         let written = try (1...photos).map { try writePhoto(named: "UI Test Photo \($0).jpg") }
         let built = Bundle.main.bundleURL.deletingLastPathComponent().appending(path: "SpektraMac.app")
