@@ -15,7 +15,10 @@ import os
 final class PhotoModel {
     struct LogEntry: Identifiable {
         let id = UUID()
-        let time = Date()
+        /// Midnight for the UI tests: the accessibility audit takes a text's second commonest colour
+        /// for the text's own, and in some digits an edge's grey is commoner than their black, so
+        /// about 3 % of the day's times failed its contrast check, black on white (#420).
+        let time = AppDelegate.isUITesting ? Calendar.current.startOfDay(for: .now) : .now
         let message: String
     }
 

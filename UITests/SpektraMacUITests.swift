@@ -1439,7 +1439,8 @@ final class SpektraMacUITests: XCTestCase {
         XCTAssert(app.windows["Log"].waitForExistence(timeout: 5))
         // Once it has settled: audited as it opened, a few of its times failed the contrast check
         // in light mode, different lines each time, in 4 runs out of 10; 2 seconds later, in none
-        // of 10 (#337).
+        // of 10 (#337). What failed them was their digits, which the audit misreads some of, so the
+        // app writes midnight on every line for the tests; a time drawn faint still fails (#420).
         Thread.sleep(forTimeInterval: 2)
         // The Log window's own elements: the main window was audited while it was in front, and
         // behind the Log, macOS dims its title and subtitle below the contrast the audit wants, as
