@@ -25,7 +25,7 @@ struct SettingsPanel: View {
         "The film, and the colour engine that works out the light it sees from the photo's colours.",
         points: [(ColourModel.hanatos.name, "Takes the smoothest light that fits."),
                  (ColourModel.athanor.name, "Goes by measurements of real things, such as skin and leaves.")],
-        closing: "Hold **⌥** in the menu for the other engine.")
+        closing: "Hold ⌥ in the menu for the other engine.")
 
     var body: some View {
         @Bindable var model = model
@@ -392,7 +392,6 @@ private struct ChoiceRow<Value: Hashable>: View {
 struct Help {
     let text: String
     let points: [(name: String, about: String)]
-    /// With Markdown's bold.
     let closing: String?
 
     init(_ text: String, points: [(name: String, about: String)] = [], closing: String? = nil) {
@@ -403,7 +402,7 @@ struct Help {
 
     /// All of it, for a help tag.
     var plain: String {
-        ([text] + points.map { "\($0.name): \($0.about)" } + [closing?.replacing("**", with: "")].compactMap(\.self)).joined(separator: "\n\n")
+        ([text] + points.map { "\($0.name): \($0.about)" } + [closing].compactMap(\.self)).joined(separator: "\n\n")
     }
 }
 
@@ -429,7 +428,7 @@ struct HelpText: View {
                 .accessibilityElement(children: .combine)
             }
             if let closing = help.closing {
-                Text(LocalizedStringKey(closing))
+                Text(closing)
             }
         }
         .frame(width: 220, alignment: .leading)
