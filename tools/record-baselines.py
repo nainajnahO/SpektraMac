@@ -29,7 +29,7 @@ LIMITS = {
 }
 # A drag renders a preview each time the last one is done while the pointer moves, so how many depends on timing:
 # its instructions read up to 11 % over its baseline in five runs, where the step's held within 1 %.
-LIMITS_OF_A_DRAG = {"com.apple.dt.XCTMetric_CPU-nainajnahO.Tests.SpektraMac.instructions_retired": (20, 20)}
+LIMITS_IN = {"testCostOfASliderDrag": {"com.apple.dt.XCTMetric_CPU-nainajnahO.Tests.SpektraMac.instructions_retired": (20, 20)}}
 # The timing tests' metrics, above what each varied by in four runs, between runs and between a test's iterations
 # (CONTRIBUTING.md, How long each action takes). The app's intervals vary most: a step's preview by up to 25 %
 # between runs and 18 % within one, and opening a photo by 22 % and 35 %, with one slow iteration.
@@ -47,6 +47,9 @@ LIMITS.update({
 # in six runs, the strip's glide averaged 22 to 35 ms, and its iterations spread by up to 59 %. Held at twice its
 # baseline: a 50 ms wait on the main thread during the glide took it to 80 ms. The spread isn't held.
 LIMITS["com.apple.dt.XCTMetric_Hitch-SpektraMac.total.duration"] = (100, 100)
+# The strip's glide as a photo opens is held closer: over its baseline of 35 ms, 30 clean runs averaged 23 to 43 ms, and
+# ten with a 50 ms wait planted in the glide 67 to 77 ms, some of which twice the baseline would let pass.
+LIMITS_IN["testHitchesOfTheStripsGlideAsAPhotoOpens"] = {"com.apple.dt.XCTMetric_Hitch-SpektraMac.total.duration": (60, 100)}
 # How much more memory the app holds after an action than before it: next to nothing after a step of a slider,
 # where a percentage of it is noise, and what the memory after the action, held above, says too.
 UNHELD = {"com.apple.dt.XCTMetric_Memory-nainajnahO.Tests.SpektraMac.physical"}
@@ -78,7 +81,7 @@ with open(sys.argv[1], encoding="utf-8", errors="replace") as log:
             continue
         if metric.endswith(".gpuTime") and float(average) < LEAST_GPU_TIME:
             continue
-        regression, deviation = (LIMITS_OF_A_DRAG if test == "testCostOfASliderDrag" else {}).get(metric, LIMITS[metric])
+        regression, deviation = LIMITS_IN.get(test, {}).get(metric, LIMITS[metric])
         classes.setdefault(name, {}).setdefault(f"{test}()", {})[metric] = {
             "baselineAverage": float(average),
             "baselineIntegrationDisplayName": "Local Baseline",

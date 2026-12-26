@@ -1,4 +1,5 @@
 import AppKit
+import CoreImage
 import ImageIO
 import notify
 import UniformTypeIdentifiers
@@ -220,6 +221,36 @@ final class SpektraMacUITests: XCTestCase {
         })
     }
 
+    /// The strip glides to the next photo as it opens, by → on the photo, a thumbnail along each time,
+    /// and ends with it in the middle (#409): #390's freeze was in this glide.
+    @MainActor func testHitchesOfTheStripsGlideAsAPhotoOpens() throws {
+        try launch(photos: 30)
+        defer { quit() }
+        waitForRender()
+        let window = app.windows["main"]
+        let strip = window.sliders["Photos"]
+        let inView = window.toolbars.scrollViews.firstMatch
+        XCTAssert(strip.waitForExistence(timeout: 10), "the strip with 30 photos")
+        // The thumbnails are 36 points wide and 4 apart: the nth is in the middle.
+        let isInTheMiddle = { (n: Int) in abs(strip.frame.minX + CGFloat(18 + (n - 1) * 40) - inView.frame.midX) <= 1 }
+        // From the sixth, the strip glides a whole thumbnail each time: the first few are in the middle
+        // only once it could go past its start.
+        for photo in 2...6 {
+            app.typeKey(.rightArrow, modifierFlags: [])
+            waitTillDone(showing: "UI Test Photo \(photo).jpg")
+        }
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssert(isInTheMiddle(6), "photo 6 in the middle")
+        measureHitches({
+            app.typeKey(.rightArrow, modifierFlags: [])
+            Thread.sleep(forTimeInterval: 1.5)
+        }, then: {
+            waitTillDone(showing: "UI Test Photo \(7 + step).jpg")
+            XCTAssert(isInTheMiddle(7 + step), "photo \(7 + step) in the middle")
+            Thread.sleep(forTimeInterval: 1)
+        })
+    }
+
     /// The thumbnails grow as the pointer comes onto the strip and shrink as it leaves, and end as
     /// they were (#409).
     @MainActor func testHitchesOfTheThumbnailsGrowing() throws {
@@ -309,6 +340,49 @@ final class SpektraMacUITests: XCTestCase {
             XCTAssertNotNil(value(of: moveFrame) { $0 == 1 }, "Move Frame chosen again")
             window.buttons["Cancel"].click()
             XCTAssert(rotateLeft.waitForNonExistence(timeout: 10), "out of crop mode")
+        })
+    }
+
+    /// In crop mode, the straightening tapes, their needle's shadow and the angle beside it fade from
+    /// black ink to white as a bright photo, turned upright, leaves them over the dark canvas beside it,
+    /// and back to black as it's turned over them again, one or the other each time (#409). Turned by
+    /// ⌘L, as the crop's pickers animate as they're clicked, and cropped before, so that Crop says Done
+    /// throughout, whichever way up the photo is.
+    @MainActor func testHitchesOfTheTapesChangingInk() throws {
+        try launch(appearance: "dark")
+        defer { quit() }
+        let bright = folder.appending(path: "Bright.jpg")
+        try CIContext().writeJPEGRepresentation(of: CIImage(color: CIColor(red: 0.9, green: 0.9, blue: 0.9))
+            .cropped(to: CGRect(x: 0, y: 0, width: 1200, height: 800)), to: bright, colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!)
+        openInApp([bright])
+        waitTillDone(showing: "Bright.jpg")
+        let window = app.windows["main"]
+        app.typeKey("k", modifierFlags: .command)
+        let tape = window.sliders["Straighten"]
+        XCTAssert(tape.waitForExistence(timeout: 10), "crop mode")
+        Thread.sleep(forTimeInterval: 1)
+        let top = window.sliders["Top edge"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        top.click(forDuration: 0.2, thenDragTo: top.withOffset(CGVector(dx: 0, dy: 40)))
+        XCTAssert(window.checkBoxes["Done"].waitForExistence(timeout: 5), "Crop says Done")
+        // Off the frame, whose pointer changes as it turns under it.
+        window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).hover()
+        Thread.sleep(forTimeInterval: 1)
+        // The ticks and numbers above the needle, right of the photo's edge and its frame's.
+        let ticks = CGRect(x: tape.frame.minX + 34, y: tape.frame.minY + tape.frame.height * 0.15,
+                           width: tape.frame.width - 34, height: tape.frame.height * 0.25)
+        let isInBlack = { [self] () -> Bool? in
+            // On the photo, black ink is the darkest there is. On the canvas, itself nearly black, white
+            // ink is the lightest, and black ink would still be darker than the canvas.
+            guard let tones = try? tones(of: window, in: ticks) else { return nil }
+            return tones.darkest < 0.05 ? true : tones.lightest > 0.95 ? false : nil
+        }
+        XCTAssertEqual(isInBlack(), true, "black ink over the bright photo")
+        measureHitches({
+            app.typeKey("l", modifierFlags: .command)
+            Thread.sleep(forTimeInterval: 1)
+        }, then: {
+            XCTAssertEqual(isInBlack(), !step.isMultiple(of: 2), "the tapes' ink after \(step + 1) turns")
+            XCTAssert(window.checkBoxes["Done"].exists, "Crop still says Done")
         })
     }
 
@@ -1622,6 +1696,19 @@ final class SpektraMacUITests: XCTestCase {
             .applying(CGAffineTransform(scaleX: scale, y: scale)).integral
         let cropped = try XCTUnwrap(image.cropping(to: part))
         return try XCTUnwrap(NSBitmapImageRep(cgImage: cropped).representation(using: .png, properties: [:]))
+    }
+
+    /// The darkest and the lightest of `window` at `frame`, in the screen's points, from 0 to 1.
+    @MainActor private func tones(of window: XCUIElement, in frame: CGRect) throws -> (darkest: Double, lightest: Double) {
+        let image = try XCTUnwrap(NSBitmapImageRep(data: try pixels(of: window, in: frame))?.cgImage)
+        var values = [UInt8](repeating: 0, count: image.width * image.height)
+        try values.withUnsafeMutableBytes { bytes in
+            let context = try XCTUnwrap(CGContext(data: bytes.baseAddress, width: image.width, height: image.height, bitsPerComponent: 8,
+                                                  bytesPerRow: image.width, space: CGColorSpace(name: CGColorSpace.genericGrayGamma2_2)!,
+                                                  bitmapInfo: CGImageAlphaInfo.none.rawValue))
+            context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        }
+        return (Double(try XCTUnwrap(values.min())) / 255, Double(try XCTUnwrap(values.max())) / 255)
     }
 
     /// A JPEG in the test's folder, 1200 × 800 unless asked: a gradient from dark blue to light orange.

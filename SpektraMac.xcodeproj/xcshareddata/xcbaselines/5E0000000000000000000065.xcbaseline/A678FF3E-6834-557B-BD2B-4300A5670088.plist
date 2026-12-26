@@ -490,6 +490,34 @@
 					<real>100.0</real>
 				</dict>
 			</dict>
+			<key>testHitchesOfTheStripsGlideAsAPhotoOpens()</key>
+			<dict>
+				<key>com.apple.dt.XCTMetric_Hitch-SpektraMac.total.duration</key>
+				<dict>
+					<key>baselineAverage</key>
+					<real>0.035</real>
+					<key>baselineIntegrationDisplayName</key>
+					<string>Local Baseline</string>
+					<key>maxPercentRegression</key>
+					<real>60.0</real>
+					<key>maxPercentRelativeStandardDeviation</key>
+					<real>100.0</real>
+				</dict>
+			</dict>
+			<key>testHitchesOfTheTapesChangingInk()</key>
+			<dict>
+				<key>com.apple.dt.XCTMetric_Hitch-SpektraMac.total.duration</key>
+				<dict>
+					<key>baselineAverage</key>
+					<real>0.03</real>
+					<key>baselineIntegrationDisplayName</key>
+					<string>Local Baseline</string>
+					<key>maxPercentRegression</key>
+					<real>100.0</real>
+					<key>maxPercentRelativeStandardDeviation</key>
+					<real>100.0</real>
+				</dict>
+			</dict>
 			<key>testHitchesOfTheThumbnailsGrowing()</key>
 			<dict>
 				<key>com.apple.dt.XCTMetric_Hitch-SpektraMac.total.duration</key>
