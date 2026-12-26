@@ -647,9 +647,27 @@ private struct ChoiceMenu<Value: Hashable>: NSViewRepresentable {
         }
         if let hint {
             menu.addItem(.separator())
-            menu.addItem(.sectionHeader(title: hint()))
+            menu.addItem(.sectionHeader(title: ""))
+            Self.show(hint: hint(), on: menu.items.last!)
         }
         return menu
+    }
+
+    /// The hint under the badges, ending where they do. A view of its own: a heading's text is at
+    /// the left, a right-aligned one (`attributedTitle`) ends up in the middle, and a heading shows
+    /// no badge. The title is what VoiceOver reads.
+    private static func show(hint: String, on item: NSMenuItem) {
+        item.title = hint
+        let label = NSTextField(labelWithString: hint)
+        label.font = .systemFont(ofSize: NSFont.smallSystemFontSize, weight: .semibold)
+        label.textColor = .tertiaryLabelColor
+        label.sizeToFit()
+        label.setFrameOrigin(NSPoint(x: 14, y: 5))
+        label.autoresizingMask = .minXMargin
+        let view = NSView(frame: NSRect(x: 0, y: 0, width: label.frame.width + 28, height: 25))
+        view.autoresizingMask = .width
+        view.addSubview(label)
+        item.view = view
     }
 
     final class Coordinator: NSObject, NSMenuDelegate {
@@ -695,7 +713,7 @@ private struct ChoiceMenu<Value: Hashable>: NSViewRepresentable {
 
         private func readNotes(in menu: NSMenu) {
             if let hint = parent.hint {
-                menu.items.last?.title = hint()
+                ChoiceMenu.show(hint: hint(), on: menu.items.last!)
             }
             guard let note = parent.note else { return }
             notes = values.map { value in
