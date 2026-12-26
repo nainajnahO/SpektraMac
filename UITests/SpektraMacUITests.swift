@@ -873,11 +873,91 @@ final class SpektraMacUITests: XCTestCase {
         try pressEveryButton(cropping: true)
     }
 
+    /// Every control of the Settings window, and with no photo open, every button on the canvas, found
+    /// by walking them: each must change what the app shows. Twice round, as the one chosen already
+    /// changes nothing until another is.
+    @MainActor func testPressingEveryButtonOutsideTheWalks() throws {
+        try launch(photos: 0)
+        defer { quit() }
+        let main = app.windows["main"]
+        _ = try look()
+        restingMenus = Self.elements(of: try app.snapshot()).filter { $0.elementType == .menu }.count
+        let toolbar = main.toolbars.firstMatch.frame, settingsPanel = panel.frame
+        let onCanvas = try controls(in: main).filter {
+            $0.element.frame.minY >= toolbar.maxY && $0.element.frame.maxX <= settingsPanel.minX
+        }
+        try pressTwiceRound(onCanvas, on: "the empty canvas")
+
+        app.typeKey(",", modifierFlags: .command)
+        let settings = app.windows["com_apple_SwiftUI_Settings_window"]
+        XCTAssert(settings.waitForExistence(timeout: 5), "the Settings window")
+        try pressTwiceRound(try controls(in: settings), on: "the Settings window")
+    }
+
+    /// Presses each of `controls` twice round, closing what it opens, and fails on one that changed
+    /// nothing either time.
+    @MainActor private func pressTwiceRound(_ controls: [Control], on place: String) throws {
+        XCTAssertFalse(controls.isEmpty, "controls on \(place)")
+        var changed: Set<String> = []
+        for control in controls + controls {
+            let before = try look().elements
+            control.element.click()
+            if try look().elements != before {
+                changed.insert(control.name)
+            }
+            if somethingIsOpen(try app.snapshot()) {
+                app.typeKey(.escape, modifierFlags: [])
+                Thread.sleep(forTimeInterval: 0.5)
+            }
+        }
+        let attachment = XCTAttachment(string: controls.map(\.name).joined(separator: "\n"))
+        attachment.name = "What was pressed on \(place)"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        XCTAssertEqual(controls.map(\.name).filter { !changed.contains($0) }, [], "changed nothing on \(place)")
+    }
+
+    /// Cancel over the photo and File › Cancel each stop a save, which leaves no file (#406). Of
+    /// 100 MP with the lens's diffusion filter on, so that it's under way for seconds.
+    @MainActor func testCancellingASave() throws {
+        try launch()
+        defer { quit() }
+        let photo = try writeImage(named: "100 MP.jpg", width: 12000, height: 8400)
+        openInApp([photo])
+        waitTillDone(showing: photo.lastPathComponent)
+        showTab(.camera)
+        try XCTUnwrap(toggle("Lens diffusion"), "the lens diffusion's switch").click()
+        waitTillDone()
+        let main = app.windows["main"]
+        for (name, cancel) in [("Cancel over the photo", { main.buttons["Cancel"].click() }),
+                               ("File › Cancel", { self.choose(["File", "Cancel"]) })] as [(String, () -> Void)] {
+            // Again if Return came back late, the save by then nearly done: as the panel closes on it,
+            // XCUITest sometimes waits 5 s for the panel to say that it had the key.
+            var file: URL, took: TimeInterval, tries = 0
+            repeat {
+                tries += 1
+                waitTillDone()
+                file = fillSavePanel(name: "\(name.hasPrefix("File") ? "Menu" : "Canvas") \(tries).jpg")
+                let pressed = Date.now
+                app.typeKey(.return, modifierFlags: [])
+                took = Date.now.timeIntervalSince(pressed)
+            } while took > 3 && tries < 3
+            let deadline = Date.now + 20
+            while !main.title.contains("Rendering \(file.lastPathComponent)"), Date.now < deadline {
+                Thread.sleep(forTimeInterval: 0.05)
+            }
+            XCTAssert(main.title.contains("Rendering \(file.lastPathComponent)"), "saving: “\(main.title)”")
+            cancel()
+            waitTillDone()
+            XCTAssertFalse(FileManager.default.fileExists(atPath: file.path(percentEncoded: false)), "\(name): no file")
+        }
+    }
+
     /// What a control does that the walk can only see as a change: View › Show Original shows the
     /// original; Edit › Redo puts back what Undo took; Preset › Make Default makes the settings the
     /// film's defaults, greying out their Reset arrows at once, and Restore Factory Defaults the film's own; Image › Rotate Left turns
-    /// the photo; and SpektraMac › Quit SpektraMac quits. Crop and Next Photo have tests of their
-    /// own.
+    /// the photo; Help › SpektraMac Help goes to the guide; and SpektraMac › Quit SpektraMac quits.
+    /// Crop and Next Photo have tests of their own.
     @MainActor func testWhatTheControlsDo() throws {
         try launch()
         defer { quit() }
@@ -913,6 +993,12 @@ final class SpektraMacUITests: XCTestCase {
         waitForRender()
         XCTAssert(main.title.contains("800 ×"), "Image › Rotate Left: “\(main.title)”")
 
+        // In an alert, as the app names the page to the UI tests rather than open the browser.
+        choose(["Help", "SpektraMac Help"])
+        let guide = app.staticTexts["https://github.com/nainajnahO/SpektraMac/blob/main/docs/guide.md"]
+        XCTAssert(guide.waitForExistence(timeout: 5), "Help › SpektraMac Help opens the guide")
+        app.typeKey(.escape, modifierFlags: [])
+
         choose(["SpektraMac", "Quit SpektraMac"])
         XCTAssert(app.wait(for: .notRunning, timeout: 10), "SpektraMac › Quit SpektraMac")
     }
@@ -920,8 +1006,8 @@ final class SpektraMacUITests: XCTestCase {
     /// The menus' keyboard shortcuts, each in crop mode or not, as listed, which must change what the
     /// app shows. XCUITest can't read a menu item's shortcut, so they're listed here, from the app's
     /// commands, in an order where each changes something. Not ⌘[ and ⌘], which macOS gives other
-    /// keys on a keyboard without brackets of their own, nor ⌘?, which opens the browser, nor ⌥⌘S,
-    /// Save Back, which needs a TIFF open: `testSaveBackWritesOverTheTIFFItWasGiven` presses it.
+    /// keys on a keyboard without brackets of their own, nor ⌥⌘S, Save Back, which needs a TIFF open:
+    /// `testSaveBackWritesOverTheTIFFItWasGiven` presses it.
     @MainActor func testMenuShortcuts() throws {
         try launch(photos: 3)
         defer { quit() }
@@ -948,7 +1034,7 @@ final class SpektraMacUITests: XCTestCase {
             ("Edit › Undo", "z", .command, false), ("Edit › Redo", "z", [.command, .shift], false),
             ("Preset › Open Preset…", "o", [.command, .shift], false), ("Preset › Save Preset…", "s", [.command, .shift], false),
             ("Window › Log", "l", [.command, .option], false),
-            ("SpektraMac › Settings…", ",", .command, false),
+            ("SpektraMac › Settings…", ",", .command, false), ("Help › SpektraMac Help", "?", .command, false),
         ]
         for shortcut in shortcuts {
             if try putBack(cropping: shortcut.cropping) {
@@ -974,7 +1060,6 @@ final class SpektraMacUITests: XCTestCase {
         "Emoji & Symbols": "opens macOS's Character Viewer",
         "Move & Resize": "arranges the screen's windows, other apps' too",
         "Full Screen Tile": "arranges the screen's windows, other apps' too",
-        "SpektraMac Help": "opens the guide in the browser",
     ]
 
     /// macOS's alternates, by identifier: shown in place of the item above them only while ⌥ is
@@ -998,7 +1083,7 @@ final class SpektraMacUITests: XCTestCase {
 
     /// The kinds of control in the window that a click presses, by the name a finding gives them.
     private static let pressable: [XCUIElement.ElementType: String] = [
-        .button: "button", .checkBox: "switch", .radioButton: "segment", .tab: "segment", .popUpButton: "pop-up",
+        .button: "button", .checkBox: "switch", .switch: "switch", .radioButton: "segment", .tab: "segment", .popUpButton: "pop-up",
         .menuButton: "menu button", .disclosureTriangle: "disclosure triangle",
     ]
 
@@ -1291,27 +1376,28 @@ final class SpektraMacUITests: XCTestCase {
         let isOpenDisclosure: Bool
     }
 
-    /// The first control in the main window whose name `wanted` picks: enabled, and not the window's
-    /// own buttons in its title bar, which the menus' walk presses as File › Close, Window › Minimize
-    /// and View › Enter Full Screen. Named by its kind and label, and its place among those of the
-    /// same name.
+    /// The first control in the main window whose name `wanted` picks.
     @MainActor private func nextControl(where wanted: (String) -> Bool) throws -> Control? {
-        let main = app.windows["main"]
+        try controls(in: app.windows["main"]).first { wanted($0.name) }
+    }
+
+    /// The enabled controls in `window`, and not its own buttons in its title bar, which the menus'
+    /// walk presses as File › Close, Window › Minimize and View › Enter Full Screen. Named by their
+    /// kind and label, and their place among those of the same name.
+    @MainActor private func controls(in window: XCUIElement) throws -> [Control] {
         var count: [String: Int] = [:]
-        for element in Self.elements(of: try main.snapshot()) {
-            guard let kind = Self.pressable[element.elementType], !element.identifier.hasPrefix("_XCUI:") else { continue }
+        return Self.elements(of: try window.snapshot()).compactMap { element in
+            guard let kind = Self.pressable[element.elementType], !element.identifier.hasPrefix("_XCUI:") else { return nil }
             let base = "\(kind) “\(element.label.isEmpty ? element.identifier : element.label)”"
             let index = count[base, default: 0]
             count[base] = index + 1
-            let name = index == 0 ? base : "\(base) #\(index + 1)"
-            if element.isEnabled, wanted(name) {
-                let query = main.descendants(matching: element.elementType)
-                    .matching(NSPredicate(format: "label == %@ AND identifier == %@", element.label, element.identifier))
-                return Control(name: name, type: element.elementType, element: query.element(boundBy: index),
-                               isOpenDisclosure: element.elementType == .disclosureTriangle && (element.value as? Int) == 1)
-            }
+            guard element.isEnabled else { return nil }
+            let query = window.descendants(matching: element.elementType)
+                .matching(NSPredicate(format: "label == %@ AND identifier == %@", element.label, element.identifier))
+            return Control(name: index == 0 ? base : "\(base) #\(index + 1)", type: element.elementType,
+                           element: query.element(boundBy: index),
+                           isOpenDisclosure: element.elementType == .disclosureTriangle && (element.value as? Int) == 1)
         }
-        return nil
     }
 
     /// The menu a press opened: the one whose items can be clicked.
@@ -1542,7 +1628,7 @@ final class SpektraMacUITests: XCTestCase {
     enum Tab: Int, CaseIterable { case camera = 1, film, print }
 
     /// Launches the app, in `appearance` and with `environment` if given, and opens `photos` photos in
-    /// it together: the first of them shows.
+    /// it together, if any: the first of them shows.
     @MainActor func launch(appearance: String? = nil, photos: Int = 1, environment: [String: String] = [:]) throws {
         continueAfterFailure = true
         folder = URL.temporaryDirectory.appending(path: "SpektraMacUITests-\(UUID().uuidString)")
@@ -1554,6 +1640,10 @@ final class SpektraMacUITests: XCTestCase {
             + (appearance.map { ["-UITestAppearance", $0] } ?? [])
         app.launchEnvironment = environment
         app.launch()
+        guard photos > 0 else {
+            XCTAssert(app.windows["main"].waitForExistence(timeout: 30), "the window")
+            return
+        }
         let written = try (1...photos).map { try writePhoto(named: "UI Test Photo \($0).jpg") }
         let built = Bundle.main.bundleURL.deletingLastPathComponent().appending(path: "SpektraMac.app")
         let opened = expectation(description: "Opened the photos")
