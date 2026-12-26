@@ -285,7 +285,8 @@ struct ViewCommands: Commands {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Launched by the UI tests (`-UITesting YES`), the app starts from the film's defaults, in
     /// settings of its own emptied at each launch, with its windows at their default size, and
-    /// leaves its photos out of Open Recent and their edits unkept, and its log's times are all
+    /// leaves its photos out of Open Recent and their edits unkept, unless the test names a file for
+    /// them (`-UITestEdits <name>`, in its temporary folder), and its log's times are all
     /// midnight (``PhotoModel/LogEntry/time``): a test build from Xcode shares
     /// the installed app's container (`tools/test.sh`'s has a bundle id of its own), and a run
     /// leaves its settings as they were (#337).
@@ -296,7 +297,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Nil only for the app's own domain or the global one.
         let defaults = UserDefaults(suiteName: "UITesting")!
         defaults.removePersistentDomain(forName: "UITesting")
-        return PhotoModel(defaults: defaults, addsToRecentPhotos: false)
+        let edits = UserDefaults.standard.string(forKey: "UITestEdits").map { URL.temporaryDirectory.appending(path: $0) }
+        return PhotoModel(defaults: defaults, addsToRecentPhotos: false, editsFile: edits)
     }()
 
     /// The UI tests' audit checks the app in each appearance, whatever the Mac's
