@@ -284,6 +284,7 @@ func controlsDigestLikePython(caseName: String) throws {
     controls.burn = true
     controls.burnStops = 1.5
     controls.burnThreshold = 3
+    controls.filmSize = .sixBySeven
     let (film, paper, database) = (try Profile.load(controls.film), try Profile.load(controls.paper),
                                    try Tables.loadNeutralPrintFilters())
     var expected = Engine.parameters(for: Controls(), film: film, print: paper, database: database, mode: .full)
@@ -304,6 +305,7 @@ func controlsDigestLikePython(caseName: String) throws {
     expected.filmRender.grain.particleAreaUm2 = 0.4
     expected.filmRender.grain.blur = 0.9
     expected.enlarger.burn = Parameters.Burn(stops: 1.5, threshold: 3)
+    expected.camera.filmFormatMm = 70
     #expect(Engine.parameters(for: controls, film: film, print: paper, database: database, mode: .full) == expected)
 
     // Any of the paper's contrasts away from 1 turns the morph on.
@@ -378,6 +380,7 @@ extension PhotoOpeningTests {
             ("print", { $0.controls.scanFilm = false }), ("exposure", { $0.exposureEV = 1.25 }),
             ("under", { $0.exposureEV = -0.6 }), ("grain off", { $0.controls.grain = false }),
             ("halation off", { $0.controls.halation = false }), ("burn", { $0.controls.burn = true }),
+            ("film size", { $0.controls.filmSize = .fourByFive }),
             ("film", { $0.controls.film = "kodak_gold_200" }),
         ]
         for (name, change) in changes {
@@ -680,8 +683,14 @@ extension PhotoOpeningTests {
     controls.burn = true
     controls.burnStops = 1.5
     controls.burnThreshold = 2
+    controls.filmSize = .sixBySeven
     let preset = try controls.preset()
     #expect(try Controls(preset: preset) == controls)
+    // 35 mm, chosen or never chosen, is no size: a look saved before there was a choice.
+    let small = controls.choosing(filmSize: .thirtyFive)
+    let smallPreset = try small.preset()
+    #expect(!String(decoding: smallPreset, as: UTF8.self).contains("filmSize"))
+    #expect(try Controls(preset: smallPreset) == small)
     let text = try #require(String(data: preset, encoding: .utf8))
     #expect(text.contains("\"film\" : \"kodak_vision3_500t\""))
     #expect(throws: DecodingError.self) { try Controls(preset: Data("{\"film\": 1}".utf8)) }
@@ -928,6 +937,29 @@ extension PhotoOpeningTests {
             let name = "\(controls.film) \(controls.scanFilm ? "viewed" : "printed")"
             #expect(grain > 1e-3, "\(name): no grain to check, \(grain)")
             #expect(apart < 3e-4, "\(name): channels \(apart) apart")
+        }
+    }
+
+    /// The grain of the same photo on a larger film is finer: its deviation in a flat grey falls as
+    /// the film's long side grows, as the particles in a pixel do with its square (measured: 2.00×
+    /// from 35 mm to 6×7 and 1.71× on to 4×5, the sides' own ratios).
+    @Test(.tags(.logic)) func grainIsFinerOnALargerFilm() async throws {
+        let engine = try Engine()
+        let side = 512
+        _ = try await engine.open(RGBImage(width: side, height: side,
+                                           pixels: [Float](repeating: 0.18, count: side * side * 3)).ciImage)
+        var deviations: [Double] = []
+        for size in FilmSize.allCases {
+            var controls = Controls().choosing(filmSize: size)
+            controls.glare = false  // random too, and the same on any film
+            let pixels = try await engine.render(controls: controls, mode: .full).pixels
+            let green = stride(from: 1, to: pixels.count, by: 3).map { Double(pixels[$0]) }
+            let mean = green.reduce(0, +) / Double(green.count)
+            deviations.append((green.reduce(0) { $0 + ($1 - mean) * ($1 - mean) } / Double(green.count)).squareRoot())
+        }
+        for (size, ratio) in [(1, 2.0), (2, 120.0 / 70)] {
+            let finer = deviations[size - 1] / deviations[size]
+            #expect(abs(finer / ratio - 1) < 0.1, "\(FilmSize.allCases[size]): \(finer)× finer than the size before")
         }
     }
 

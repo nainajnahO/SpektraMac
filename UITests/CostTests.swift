@@ -60,6 +60,19 @@ extension SpektraMacUITests {
         }
     }
 
+    /// Another size of film from its menu, which renders each size as it opens. At a new exposure each
+    /// time, so the app renders them rather than showing renders it kept: that isn't measured.
+    @MainActor func testCostOfAFilmSize() throws {
+        try measureCost(manually: true) {
+            showTab(.camera)
+            dragExposure(from: 0.5 + 0.03 * Double(step), to: 0.52 + 0.03 * Double(step))
+            showTab(.film)
+            Thread.sleep(forTimeInterval: 2)
+            startMeasuring()
+            choose(filmSize: step.isMultiple(of: 2) ? "6×7 cm" : "35 mm")
+        }
+    }
+
     /// Crop mode, Image › Crop, and leaving it.
     @MainActor func testCostOfCropMode() throws {
         try measureCost {

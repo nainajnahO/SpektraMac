@@ -1984,13 +1984,15 @@ final class PhotoModel {
     }
 
     /// What a saved photo records of its edit: the film and paper (or the film, scanned), the
-    /// exposure as the slider shows it and the adjustments switched on, by their sidebar names.
+    /// exposure as the slider shows it, the film's size if it isn't 35 mm, and the adjustments
+    /// switched on, by their sidebar names.
     var editRecord: EditRecord {
         func diffusion(_ filter: Parameters.DiffusionFilter.Family, _ strength: Double, on lens: String) -> String {
             "\(filter.name) \(strength.formatted(.number.precision(.fractionLength(0...3)))) on the \(lens)"
         }
         var summary = [controls.scanFilm ? "\(filmName), scanned" : "\(filmName) printed on \(paperName)",
                        "\(exposureText) EV"]
+        if let size = controls.filmSize { summary.append("\(size.name) film") }
         if controls.cameraDiffusion.active {
             summary.append(diffusion(controls.cameraDiffusion.filterFamily, controls.cameraDiffusion.strength, on: "lens"))
         }
