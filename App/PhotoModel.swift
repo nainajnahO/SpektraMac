@@ -61,6 +61,10 @@ final class PhotoModel {
             strips = [:]
             stripEdit = nil
             if photo?.id != oldValue?.id {
+                // The photo left stays on screen until this one's first render: as it was shown.
+                if showsOriginal, let original {
+                    displayImage = original
+                }
                 wholeOriginal = nil
                 horizons = [:]
                 horizonsLookedFor = []
@@ -178,6 +182,14 @@ final class PhotoModel {
     }
     /// Display-sized rendering of the last simulation.
     private(set) var displayImage: CGImage?
+    /// The photo ``displayImage`` was rendered from.
+    private var renderedPhoto: Photo?
+    /// The photo ``displayImage`` shows: the one left, until the open one's first render. The canvas
+    /// lays it out in its own shape: in the open one's, a wide photo was squeezed into an upright one
+    /// for some 60 ms, and looked like a third photo between the two (#391).
+    var displayedPhoto: Photo? {
+        renderedPhoto?.id == photo?.id ? photo : renderedPhoto
+    }
     /// The Print tab's tone graph and the controls it was made for, with each preview.
     private(set) var toneGraph: (graph: ToneGraph, controls: Controls)?
     /// The render `displayImage` comes from.
@@ -1555,6 +1567,7 @@ final class PhotoModel {
         }
         guard let photo, let engine else {
             displayImage = nil
+            renderedPhoto = nil
             return
         }
         renderState = switch start {
@@ -1646,6 +1659,7 @@ final class PhotoModel {
             return false
         }
         displayImage = image
+        renderedPhoto = photo
         shownMode = .reduced(longSide: longSide)
         note("Showed the kept screen size (\(image.width) × \(image.height))")
         return true
@@ -1658,6 +1672,7 @@ final class PhotoModel {
         }
         try Task.checkCancellation()
         displayImage = display
+        renderedPhoto = photo
         shownMode = mode
         if mode == .preview && isAdjustingBurn {
             burnMask = try await engine.burnMask(controls: edit.controls, exposureEV: edit.exposureEV)

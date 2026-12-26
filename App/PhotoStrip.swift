@@ -20,9 +20,16 @@ struct PhotoStrip: View {
     /// Here, not in the model or the window: it changes as the pointer moves, and only the strip
     /// is to be drawn again for it (#386).
     @State private var pointerX: CGFloat?
+    /// Where it was last, kept once it has left: the thumbnails shrink in the order they lay in
+    /// (``Magnified``).
+    @State private var lastPointerX: CGFloat?
     /// What the strip keeps in its middle.
     @State private var following = Following.openPhoto
     @State private var isScrolling = false
+    /// Told to glide to a photo, and not there yet: the strip re-centred meanwhile glides too. A
+    /// glide's first thumbnails can change the row's width before it moves, and re-centred at once for
+    /// that, the strip was at the photo in one frame (#391).
+    @State private var isGliding = false
     /// How far each end of the strip is faded out, from 0 to 1: as the thumbnails go under it,
     /// and not at all at the first photo or the last, which are at the strip's ends whole.
     @State private var endFades: [CGFloat] = [0, 0]
@@ -93,7 +100,7 @@ struct PhotoStrip: View {
                         }
                         .buttonStyle(ThumbnailButtonStyle())
                         .focusable(false)
-                        .modifier(Magnified(url: url, pointerX: pointerX, grows: !reducesMotion, rowWidth: rowWidth))
+                        .modifier(Magnified(url: url, pointerX: pointerX, lastPointerX: lastPointerX, grows: !reducesMotion, rowWidth: rowWidth))
                     }
                 }
                 // In the strip's middle, where they're fewer than fill it. The row's own height,
@@ -104,12 +111,13 @@ struct PhotoStrip: View {
                 // photo move it from the strip's middle: back to it then.
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { measured in
                     rowWidth = measured
-                    if !isScrolling { goToOpenPhoto(scroll) }
+                    if !isScrolling { goToOpenPhoto(scroll, animated: isGliding) }
                 }
                 .contentShape(.rect)
                 .onContinuousHover { phase in
                     switch phase {
                     case .active(let location):
+                        lastPointerX = location.x
                         // Growing as the pointer arrives; then as it moves, at once.
                         withAnimation(pointerX == nil && !reducesMotion ? Self.growing : nil) { pointerX = location.x }
                     case .ended:
@@ -121,6 +129,7 @@ struct PhotoStrip: View {
                         } completion: {
                             if pointerX == nil, case .photoClicked(let clicked) = following {
                                 following = .openPhoto
+                                isGliding = true
                                 withAnimation(reducesMotion ? nil : Self.gliding) { scroll.scrollTo(clicked, anchor: .center) }
                             }
                         }
@@ -177,13 +186,14 @@ struct PhotoStrip: View {
                 following = .openPhoto
                 // Gliding from another photo of the strip; at once to the one it opens on, which
                 // may be far along it: a folder opens on the photo of it open last.
+                isGliding = old != selected
                 withAnimation(reducesMotion || old == selected ? nil : Self.gliding) { scroll.scrollTo(selected, anchor: .center) }
             }
             // To the open photo again as the strip takes its place in the window, or another. The
             // strip of the first photos opened after a launch is made outside the window
             // (macOS 27.2), where it doesn't go to the photo it's told to, and stayed at its start.
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { _ in
-                if !isScrolling { goToOpenPhoto(scroll) }
+                if !isScrolling { goToOpenPhoto(scroll, animated: isGliding) }
             }
             .onScrollPhaseChange { _, phase in
                 isScrolling = phase != .idle
@@ -193,7 +203,8 @@ struct PhotoStrip: View {
                     // After a glide, which going to the photo again would have cut short. Gliding
                     // there, though the strip is nearly always at it: gone to at once, the next
                     // glide went back to where it began for a frame, three frames in (macOS 27.2).
-                    withAnimation(reducesMotion ? nil : Self.gliding) { goToOpenPhoto(scroll) }
+                    goToOpenPhoto(scroll, animated: true)
+                    isGliding = false
                 }
             }
         }
@@ -221,10 +232,10 @@ struct PhotoStrip: View {
     }
 
     /// Puts the open photo in the strip's middle again, if the strip keeps it there
-    /// (``Following``).
-    private func goToOpenPhoto(_ scroll: ScrollViewProxy) {
+    /// (``Following``): gliding there if `animated`, but not with Reduce Motion.
+    private func goToOpenPhoto(_ scroll: ScrollViewProxy, animated: Bool) {
         if following == .openPhoto, let selected = model.selectedPhoto {
-            scroll.scrollTo(selected, anchor: .center)
+            withAnimation(animated && !reducesMotion ? Self.gliding : nil) { scroll.scrollTo(selected, anchor: .center) }
         }
     }
 
@@ -255,6 +266,8 @@ private struct Magnified: ViewModifier {
     let url: URL
     /// Where the pointer is along the row: nil while it's elsewhere.
     let pointerX: CGFloat?
+    /// Where it was last, also once it has left.
+    let lastPointerX: CGFloat?
     /// Whether the thumbnails grow under the pointer: not with Reduce Motion.
     let grows: Bool
     /// How wide the row is.
@@ -264,7 +277,8 @@ private struct Magnified: ViewModifier {
     @State private var span: ClosedRange<CGFloat> = 0...0
 
     func body(content: Content) -> some View {
-        let scale = grows ? pointerX.map { PhotoStrip.scale(at: (span.lowerBound + span.upperBound) / 2 - $0) } ?? 1 : 1
+        let middle = (span.lowerBound + span.upperBound) / 2
+        let scale = grows ? pointerX.map { PhotoStrip.scale(at: middle - $0) } ?? 1 : 1
         // Grown, it spreads this far past each of its sides. Within the row's ends: the first
         // photo and the last grow inwards, where the strip's end would cut them.
         let spread = (span.upperBound - span.lowerBound) * (scale - 1) / 2
@@ -283,8 +297,10 @@ private struct Magnified: ViewModifier {
                 let frame = geometry.frame(in: .named(PhotoStrip.row))
                 return frame.minX...frame.maxX
             } action: { span = $0 }
-            // The larger over the smaller.
-            .zIndex(scale)
+            // The larger over the smaller, also as they shrink once the pointer has left. By the size
+            // they shrink to, all alike, each lay over the one before at once, still grown: the one
+            // clicked went under its neighbour, which wasn't chosen (#391).
+            .zIndex(grows ? lastPointerX.map { PhotoStrip.scale(at: middle - $0) } ?? 1 : 1)
     }
 }
 

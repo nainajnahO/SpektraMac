@@ -563,6 +563,27 @@ final class PhotoModelTests {
         #expect(NSDocumentController.shared.recentDocumentURLs == recent)
     }
 
+    /// The photo left stays on screen until the next one's first render, in its own shape, not the
+    /// next one's (#391), and as its original, if that was showing.
+    @Test(.tags(.logic)) func photoLeftShowsAsItWasUntilTheNextRenders() async throws {
+        let model = try await makeModel()
+        let wide = try photo(named: "1.jpg", width: 1200, height: 800)
+        let upright = try photo(named: "2.jpg", width: 800, height: 1200)
+        model.open([wide, upright])
+        try await until { model.displayImage != nil && model.original != nil }
+        model.showsOriginal = true
+        let (left, original) = (try #require(model.photo), try #require(model.original))
+
+        model.step(by: 1)
+        try await untilPhotoChanges(from: left, in: model)
+        #expect(model.photo?.url == upright && model.displayedPhoto?.id == left.id)
+        #expect(model.displayImage === original)
+
+        try await until { model.displayedPhoto?.url == upright }
+        let shown = try #require(model.displayImage)
+        #expect(shown.width < shown.height)
+    }
+
     /// A photo opened while the engine is opening it, and another chosen straight after: the first
     /// one's preview waits while the engine opens the second. Stopped once the second shows (#320),
     /// it still runs on the engine, as asked, and the second one's preview waits behind it: the Log
@@ -1391,6 +1412,16 @@ final class PhotoModelTests {
     }
 
     private struct TimedOut: Error {}
+
+    /// Waits until another photo than `left` is open, and returns before its first render is there:
+    /// checked at each turn of the main actor, as the render comes in a later one.
+    private func untilPhotoChanges(from left: PhotoModel.Photo, in model: PhotoModel) async throws {
+        let deadline = ContinuousClock.now + .seconds(30) * Self.slowdown
+        while model.photo?.id == left.id {
+            guard ContinuousClock.now < deadline else { throw TimedOut() }
+            await Task.yield()
+        }
+    }
 
     /// Waits until `condition` holds, letting the model's tasks run: at most `timeout`, ``slowdown``
     /// times over.
