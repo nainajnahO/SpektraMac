@@ -67,7 +67,7 @@ film itself) and its scan.
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/images/metering.webp" alt="The Exposure strip held at the Objects mark: the rocket and its tower are tinted pink"><br>
+    <td width="50%"><img src="docs/images/metering.webp" alt="The pointer on a dot under the Exposure strip: its bubble says As shot and Objects, and the rocket and its tower are tinted pink"><br>
       <b>Metering.</b> Apple's Vision finds the faces, people and objects in a photo, and each gets a mark on the
       Exposure strip. Point at a mark's dot to see what it meters.</td>
     <td width="50%"><img src="docs/images/burn.webp" alt="A Burn slider held: the rocket's white body shows white on black"><br>

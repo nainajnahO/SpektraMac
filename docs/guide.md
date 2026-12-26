@@ -208,7 +208,7 @@ with it, so it's still on that dot after Done; one set off the dots stays where 
 
 Dragging the strip doesn't stop at the dots. As a drag passes a dot, the trackpad clicks, once for a dot marks share.
 
-![The Exposure strip held at the Objects mark: the rocket and its tower are tinted pink](images/metering.webp)
+![The pointer on a dot under the Exposure strip: its bubble says As shot and Objects, and the rocket and its tower are tinted pink](images/metering.webp)
 
 | Mark | Meters |
 |---|---|
