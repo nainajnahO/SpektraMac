@@ -561,6 +561,15 @@ final class SpektraMacUITests: XCTestCase {
         try expectOpensOrSaysWhy(try writeImage(named: "16-bit.tiff", width: 3000, height: 2000, bits: 16, type: .tiff))
     }
 
+    /// A camera's RAW file, of 6 MP: developed and rendered, not only refused politely.
+    @MainActor func testOpeningARAWPhoto() throws {
+        try launch()
+        defer { quit() }
+        let photo = try writeRAW(named: "Camera.dng", width: 3000, height: 2000)
+        try expectOpensOrSaysWhy(photo)
+        XCTAssertEqual(waitTillSettled(on: photo.lastPathComponent), .opened, "the RAW file rendered")
+    }
+
     /// File › Save Back to Original writes the render over a 16-bit TIFF handed to the app as Capture
     /// One's Edit With hands one, from a folder the app may not write of its own, into the same file:
     /// Capture One watches the file itself, and a file written beside it and moved over it is a new
@@ -772,6 +781,99 @@ final class SpektraMacUITests: XCTestCase {
         CGImageDestinationAddImage(destination, try XCTUnwrap(context.makeImage()), nil)
         XCTAssert(CGImageDestinationFinalize(destination))
         return url
+    }
+
+    /// A Bayer DNG in the test's folder, `width` × `height`, of a grey growing lighter to the right: the
+    /// format `tools/golden.py` writes for the engine's test, which the sandboxed test runner can't
+    /// read. By hand, as ImageIO writes no RAW file.
+    @MainActor private func writeRAW(named name: String, width: Int, height: Int) throws -> URL {
+        func bytes<T: FixedWidthInteger>(_ values: T...) -> Data { bytes(values) }
+        func bytes<T: FixedWidthInteger>(_ values: [T]) -> Data { values.map(\.littleEndian).withUnsafeBytes { Data($0) } }
+        // XYZ to linear sRGB, so the camera's colours are sRGB's, in ten-thousandths.
+        let matrix: [Int32] = [32406, -15372, -4986, -9689, 18758, 415, 557, -2040, 10570]
+        let pixels = bytes((0..<height).flatMap { _ in (0..<width).map { UInt16(2000 + $0 * 40000 / width) } })
+        // Each tag's number, its TIFF type (1 byte, 2 text, 3 short, 4 long, 5 and 10 fractions), how
+        // many of it there are, and its value. The pixels come straight after the file's 8-byte header.
+        let tags: [(tag: UInt16, type: UInt16, count: Int, value: Data)] = [
+            (254, 4, 1, bytes(UInt32(0))), (256, 4, 1, bytes(UInt32(width))), (257, 4, 1, bytes(UInt32(height))),
+            (258, 3, 1, bytes(UInt16(16))), (259, 3, 1, bytes(UInt16(1))),
+            (262, 3, 1, bytes(UInt16(32803))),                         // a colour filter array
+            (271, 2, 11, Data("SpektraMac\0".utf8)), (272, 2, 12, Data("Test Camera\0".utf8)),
+            (273, 4, 1, bytes(UInt32(8))), (274, 3, 1, bytes(UInt16(1))), (277, 3, 1, bytes(UInt16(1))),
+            (278, 4, 1, bytes(UInt32(height))), (279, 4, 1, bytes(UInt32(pixels.count))),
+            (33421, 3, 2, bytes(UInt16(2), 2)), (33422, 1, 4, Data([0, 1, 1, 2])),  // red, green, green, blue
+            (50706, 1, 4, Data([1, 4, 0, 0])), (50707, 1, 4, Data([1, 1, 0, 0])),   // DNG 1.4, readable since 1.1
+            (50708, 2, 23, Data("SpektraMac Test Camera\0".utf8)),
+            (50714, 3, 1, bytes(UInt16(0))), (50717, 4, 1, bytes(UInt32(65535))),   // black and white
+            (50721, 10, 9, bytes(matrix.flatMap { [$0, 10000] })),
+            (50728, 5, 3, bytes([UInt32](repeating: 1, count: 6))),                 // the light neutral
+            (50778, 3, 1, bytes(UInt16(21))),                                       // D65
+        ]
+        let directory = 8 + pixels.count
+        var entries = bytes(UInt16(tags.count))
+        // The values over four bytes, after the directory: its count, 12 bytes a tag, and no next one.
+        var values = Data()
+        for tag in tags {
+            entries += bytes(tag.tag, tag.type) + bytes(UInt32(tag.count))
+            if tag.value.count <= 4 {
+                entries += tag.value + Data(count: 4 - tag.value.count)
+            } else {
+                entries += bytes(UInt32(directory + 2 + 12 * tags.count + 4 + values.count))
+                values += tag.value + Data(count: tag.value.count % 2)
+            }
+        }
+        let url = folder.appending(path: name)
+        try (Data("II".utf8) + bytes(UInt16(42)) + bytes(UInt32(directory)) + pixels + entries + bytes(UInt32(0)) + values).write(to: url)
+        return url
+    }
+
+    // MARK: Kept edits
+
+    /// Each photo's edit is there again after the app quits and opens anew, and no photo is written
+    /// (#408): one with Halation off, turned left, and one left with Halation on and Grain off, whole,
+    /// opened again in the other order. A photo's edit is known by what its file holds, so they differ.
+    @MainActor func testEditsSurviveARelaunch() throws {
+        try launch(photos: 0, arguments: ["-UITestEdits", "Edits-\(UUID().uuidString).json"])
+        defer { quit() }
+        let turned = try writeImage(named: "Turned.jpg", width: 1200, height: 800)
+        let whole = try writeImage(named: "Whole.jpg", width: 900, height: 600)
+        let before = try [turned, whole].map { try Data(contentsOf: $0) }
+        /// Opens `photo`, and whether it has Halation and Grain on.
+        func open(_ photo: URL) throws -> (halation: XCUIElement, grain: XCUIElement) {
+            openInApp([photo])
+            app.activate()
+            waitTillDone(showing: photo.lastPathComponent)
+            showTab(.film)
+            return (try XCTUnwrap(toggle("Halation")), try XCTUnwrap(toggle("Grain")))
+        }
+        var switches = try open(turned)
+        switches.halation.click()
+        XCTAssertNotNil(value(of: switches.halation) { $0 == 0 }, "Halation off")
+        choose(["Image", "Rotate Left"])
+        waitTillDone(showing: "Turned.jpg")
+        XCTAssert(app.windows["main"].title.contains("800 ×"), "turned: “\(app.windows["main"].title)”")
+        // Opened for the first time, it has the look of the photo left: Halation off.
+        switches = try open(whole)
+        XCTAssertNotNil(value(of: switches.halation) { $0 == 0 }, "the look of the photo left")
+        switches.halation.click()
+        switches.grain.click()
+        XCTAssertNotNil(value(of: switches.halation) { $0 == 1 }, "Halation on")
+        XCTAssertNotNil(value(of: switches.grain) { $0 == 0 }, "Grain off")
+
+        choose(["SpektraMac", "Quit SpektraMac"])
+        XCTAssert(app.wait(for: .notRunning, timeout: 10), "SpektraMac › Quit SpektraMac")
+        app.launch()
+        XCTAssert(app.windows["main"].waitForExistence(timeout: 30), "the window")
+
+        switches = try open(whole)
+        XCTAssertNotNil(value(of: switches.halation) { $0 == 1 }, "Whole.jpg's Halation, on")
+        XCTAssertNotNil(value(of: switches.grain) { $0 == 0 }, "Whole.jpg's Grain, off")
+        XCTAssert(app.windows["main"].title.hasSuffix("× 600"), "Whole.jpg whole: “\(app.windows["main"].title)”")
+        switches = try open(turned)
+        XCTAssertNotNil(value(of: switches.halation) { $0 == 0 }, "Turned.jpg's Halation, off")
+        XCTAssertNotNil(value(of: switches.grain) { $0 == 1 }, "Turned.jpg's Grain, on")
+        XCTAssert(app.windows["main"].title.contains("800 ×"), "Turned.jpg turned: “\(app.windows["main"].title)”")
+        XCTAssert(try [turned, whole].map { try Data(contentsOf: $0) } == before, "the photos as they were")
     }
 
     // MARK: Undo
@@ -1627,9 +1729,10 @@ final class SpektraMacUITests: XCTestCase {
     /// The settings tabs, in order: ⌥⌘1, ⌥⌘2 and ⌥⌘3 show them.
     enum Tab: Int, CaseIterable { case camera = 1, film, print }
 
-    /// Launches the app, in `appearance` and with `environment` if given, and opens `photos` photos in
+    /// Launches the app, in `appearance` and with `environment` and `arguments` if given, and opens `photos` photos in
     /// it together, if any: the first of them shows.
-    @MainActor func launch(appearance: String? = nil, photos: Int = 1, environment: [String: String] = [:]) throws {
+    @MainActor func launch(appearance: String? = nil, photos: Int = 1, environment: [String: String] = [:],
+                           arguments: [String] = []) throws {
         continueAfterFailure = true
         folder = URL.temporaryDirectory.appending(path: "SpektraMacUITests-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -1637,7 +1740,7 @@ final class SpektraMacUITests: XCTestCase {
         // Without the windows it had open: each test ends the app (`terminate()`), and macOS would
         // open them again, such as the Log window the audit leaves open (#324).
         app.launchArguments = ["-ApplePersistenceIgnoreState", "YES", "-UITesting", "YES"]
-            + (appearance.map { ["-UITestAppearance", $0] } ?? [])
+            + (appearance.map { ["-UITestAppearance", $0] } ?? []) + arguments
         app.launchEnvironment = environment
         app.launch()
         guard photos > 0 else {

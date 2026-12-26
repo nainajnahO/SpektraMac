@@ -312,10 +312,14 @@ app, and a run leaves your settings and Open Recent as they were. The audit sets
 alone, not the windows the app had open, and what's kept per window, such as which settings tab shows, may change.
 
 They also open the files a person may give the app, written by the test (#408): a photo of 16000 × 12000, one of
-100 MP rendered with the lens's diffusion filter on, a 16-bit TIFF, a greyscale photo, a photo of one pixel, a JPEG cut
+100 MP rendered with the lens's diffusion filter on, a 16-bit TIFF, a camera's RAW file, a greyscale photo, a photo of one pixel, a JPEG cut
 off halfway, a file named .jpg that isn't an image, a photo deleted while the app opens it, and a folder of 300 photos,
 chosen in File › Open…. Each must open, or the app must say why it can't, without crashing or hanging, and the files
 must be as they were after. To add one, add a test that writes it and calls `expectOpensOrSaysWhy`.
+
+`testEditsSurviveARelaunch` edits two photos, quits the app and opens them in it anew: each must be as it was left, and
+its file as it was. The tests' app keeps no edits otherwise; this test names a file for them in the app's temporary
+folder (`-UITestEdits`).
 
 `tools/test.sh` fails a run in which the tests' copy of the app crashed, even where a test missed it: it looks for a
 crash report of it (bundle id `nainajnahO.Tests.SpektraMac`) in `~/Library/Logs/DiagnosticReports` written since the
