@@ -192,6 +192,51 @@ extension PhotoModelTests {
 
         // MARK: Settings
 
+        /// Another of the inspector's tabs, chosen on its switch in the toolbar: the window once, as
+        /// it keeps which tab shows, and the settings once, for the tab's own. None of the toolbar or
+        /// the strip, and nothing is rendered.
+        ///
+        /// In a window of a SwiftUI scene, added to the app for the test: which tab shows is kept for
+        /// a window's scene (`@SceneStorage`), and in the other tests' window, which has none, choosing
+        /// one changes nothing.
+        @Test(.tags(.logic)) func settingsTab() async throws {
+            window.contentView = nil
+            // Its own each time, as a scene can't be taken out of the app again.
+            let id = "EvaluationTests-\(UUID().uuidString)"
+            let scene = NSHostingSceneRepresentation { [model] in
+                Window("EvaluationTests", id: id) {
+                    ContentView().environment(model)
+                }
+                .defaultSize(width: 1100, height: 760)
+                .restorationBehavior(.disabled)
+            }
+            NSApp.addSceneRepresentation(scene)
+            scene.environment.openWindow(id: id)
+            defer { scene.environment.dismissWindow(id: id) }
+            let urls = try [photo(1), photo(2)]
+            let opening = try await evaluations { model.open(urls) } until: { $0.contains(where: isStrips) }
+            // The strip shows, so a test that finds it unevaluated means something.
+            #expect(opening.strip >= 1, "\(opening)")
+
+            let shown = try #require(NSApp.windows.first { $0.identifier?.rawValue == id }?.contentView?.superview)
+            let tabs = try #require(segmentedControls(in: shown).first { $0.segmentCount == SettingsCategory.allCases.count })
+            for tab in SettingsCategory.allCases.indices where tab != tabs.selectedSegment {
+                let choice = try await evaluations {
+                    tabs.selectedSegment = tab
+                    tabs.sendAction(tabs.action, to: tabs.target)
+                } until: { _ in true }
+                // Evaluated at all, the settings show the tab chosen.
+                #expect(choice.settings == 1, "\(choice)")
+                #expect(!choice.menus && choice.isAtMost((window: 1, toolbar: 0, settings: 1, strip: 0)), "\(choice)")
+                #expect(choice.renders.isEmpty, "\(choice.renders)")
+            }
+        }
+
+        /// The segmented controls in `view`.
+        private func segmentedControls(in view: NSView) -> [NSSegmentedControl] {
+            ((view as? NSSegmentedControl).map { [$0] } ?? []) + view.subviews.flatMap(segmentedControls)
+        }
+
         /// Choosing where photos open, in the Settings window: it changes no photo, so it evaluates
         /// none of the menus, the window, the toolbar or the strip, and renders nothing (#363).
         @Test(.tags(.logic)) func startingExposure() async throws {
