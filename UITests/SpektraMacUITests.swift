@@ -533,32 +533,38 @@ final class SpektraMacUITests: XCTestCase {
         XCTAssertEqual(strip.frame.width / 40, 300, accuracy: 1, "300 thumbnails in the strip")
     }
 
-    /// 4,000 photos scrolled through with the pointer over their strip: the app answers within a second
-    /// all the while. Each move of the pointer along the row had the strip go through all of them again,
-    /// which held the app up for 4 to 7 seconds.
+    /// 4,000 photos, wide and upright, scrolled through with the pointer over their strip: the app
+    /// answers all the while. Each move of the pointer along the row, and each change of its width as
+    /// an upright photo's thumbnail was made, had the strip go through all of them again, which held
+    /// the app up for a second and more at a time. Of one shape, they didn't.
     @MainActor func testScrollingThousandsOfPhotos() throws {
         try launch(photos: 0)
         defer { quit() }
-        let first = try writePhoto(named: "0001.jpg")
-        let photos = try [first] + (2...4000).map {
-            let copy = folder.appending(path: String(format: "%04d.jpg", $0))
-            try FileManager.default.copyItem(at: first, to: copy)
+        let wide = try writeImage(named: "wide.jpg", width: 900, height: 600)
+        let upright = try writeImage(named: "upright.jpg", width: 600, height: 900)
+        let photos = try (1...4000).map { number in
+            let copy = folder.appending(path: String(format: "%04d.jpg", number))
+            try FileManager.default.copyItem(at: number.isMultiple(of: 3) ? upright : wide, to: copy)
             return copy
         }
+        // Off the strip: over it, the pointer has the window's title name the photo under it.
+        let window = app.windows["main"]
+        window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)).hover()
         openInApp(photos)
         waitTillDone(showing: "0001.jpg")
-        let window = app.windows["main"]
         let inView = window.toolbars.scrollViews.firstMatch
         XCTAssert(inView.waitForExistence(timeout: 10), "the strip")
         inView.hover()
         let clock = ContinuousClock()
-        var longest = Duration.zero
+        var times: [Duration] = []
         for delta in [-30, -30, -30, -30, -400, -400, -400, -400, 400, 400] {
-            inView.scroll(byDeltaX: CGFloat(delta), deltaY: 0)
-            // Answered by the app's main thread (``testOpeningHundredsOfPhotosTogether()``).
-            longest = max(longest, clock.measure { _ = window.title })
+            // The scroll waits for the app to be idle, and the title is answered by its main thread.
+            times.append(clock.measure {
+                inView.scroll(byDeltaX: CGFloat(delta), deltaY: 0)
+                _ = window.title
+            })
         }
-        XCTAssertLessThan(longest, .seconds(1), "the longest wait for the app to answer")
+        XCTAssertLessThan(try XCTUnwrap(times.max()), .seconds(1), "the longest scroll, half a second when the app answers at once: \(times)")
     }
 
     // MARK: Odd photos
