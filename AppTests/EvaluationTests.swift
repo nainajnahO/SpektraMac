@@ -114,8 +114,8 @@ extension PhotoModelTests {
         @Test(.tags(.logic)) func openingPhotos() async throws {
             let urls = try [photo(1), photo(2)]
             let opening = try await evaluations { model.open(urls) } until: { $0.contains(where: isStrips) }
-            // The strip shows, so a test that finds it unevaluated means something.
-            #expect(opening.strip >= 1, "\(opening)")
+            // The strip and its row show, so a test that finds them unevaluated means something.
+            #expect(opening.strip >= 1 && opening.views["Row", default: 0] >= 1, "\(opening.views)")
             #expect(!opening.menus && opening.isAtMost((window: 2, toolbar: 0, settings: 1, strip: 2)), "\(opening)")
             #expect(opening.title <= 5 && opening.crop <= 2, "\(opening)")
             #expect(opening.renders.count(where: isPreview) == 1, "\(opening.renders)")
@@ -129,6 +129,9 @@ extension PhotoModelTests {
             let next = try await evaluations { model.step(by: 1) } until: { $0.contains(where: isStrips) }
             #expect(!next.menus && next.isAtMost((window: 0, toolbar: 0, settings: 2, strip: 0)), "\(next)")
             #expect(next.title <= 5 && next.crop <= 3, "\(next)")
+            // The strip's row of thumbnails, which would go through all the photos again: 4,000 held
+            // the app up for seconds.
+            #expect(next.views["Row", default: 0] == 0, "\(next.views)")
         }
 
         // MARK: The window

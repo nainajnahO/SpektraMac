@@ -16,15 +16,7 @@ struct PhotoStrip: View {
     let model: PhotoModel
     /// How wide the strip is, in points: the room the toolbar has for it (``ContentView``).
     let width: CGFloat
-    /// Where the pointer is along the thumbnails, in their row's points: nil while it's elsewhere.
-    /// Here, not in the model or the window: it changes as the pointer moves, and only the strip
-    /// is to be drawn again for it (#386).
-    @State private var pointerX: CGFloat?
-    /// Where it was last, kept once it has left: the thumbnails shrink in the order they lay in
-    /// (``Magnified``).
-    @State private var lastPointerX: CGFloat?
-    /// What the strip keeps in its middle.
-    @State private var following = Following.openPhoto
+    @State private var state = RowState()
     @State private var isScrolling = false
     /// Told to glide to a photo, and not there yet: the strip re-centred meanwhile glides too. A
     /// glide's first thumbnails can change the row's width before it moves, and re-centred at once for
@@ -33,14 +25,12 @@ struct PhotoStrip: View {
     /// How far each end of the strip is faded out, from 0 to 1: as the thumbnails go under it,
     /// and not at all at the first photo or the last, which are at the strip's ends whole.
     @State private var endFades: [CGFloat] = [0, 0]
-    /// How wide the thumbnails' row is, which keeps those grown within its ends (``Magnified``).
-    @State private var rowWidth: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reducesMotion
 
     /// The side of the square a thumbnail fits, in points, as high as the toolbar's buttons, and
     /// the space between two, whatever their shapes.
     static let thumbnailSize: CGFloat = 36
-    private static let spacing: CGFloat = 4
+    fileprivate static let spacing: CGFloat = 4
     /// How far under the tops of the toolbar's buttons the thumbnails' tops are: level with the
     /// highlight inside Print | Film, which its glass is 4 pt around (macOS 27.2).
     private static let lowered: CGFloat = 4
@@ -64,7 +54,7 @@ struct PhotoStrip: View {
     private static var rise: CGFloat { thumbnailSize * (magnification - 1) }
 
     /// What the strip keeps in its middle.
-    private enum Following: Equatable {
+    fileprivate enum Following: Equatable {
         /// The open photo.
         case openPhoto
         /// This photo, clicked and open, once the pointer has left the strip: till then it stays
@@ -82,27 +72,7 @@ struct PhotoStrip: View {
         let _ = Evaluations.areLogged ? Self._logChanges() : ()
         ScrollViewReader { scroll in
             ScrollView(.horizontal) {
-                // On the row's head: they grow down from it, out of the toolbar.
-                LazyHStack(alignment: .top, spacing: Self.spacing) {
-                    ForEach(model.photos, id: \.self) { url in
-                        // A button, as the toolbar takes a click on anything else for a drag of the
-                        // window. As large as it's drawn: grown, the nearest the pointer is over
-                        // its neighbours, and the one clicked. The keyboard has the strip as one
-                        // (below), not thousands of buttons to go through.
-                        Button {
-                            let open = model.selectedPhoto
-                            model.choose(url)
-                            if model.selectedPhoto != open {
-                                following = .photoClicked(url)
-                            }
-                        } label: {
-                            PhotoThumbnail(model: model, url: url, isSelected: url == model.selectedPhoto)
-                        }
-                        .buttonStyle(ThumbnailButtonStyle())
-                        .focusable(false)
-                        .modifier(Magnified(url: url, pointerX: pointerX, lastPointerX: lastPointerX, grows: !reducesMotion, rowWidth: rowWidth))
-                    }
-                }
+                Row(model: model, state: state)
                 // In the strip's middle, where they're fewer than fill it. The row's own height,
                 // grown or not: the toolbar isn't laid out again as the pointer comes and goes.
                 .frame(minWidth: width)
@@ -110,25 +80,25 @@ struct PhotoStrip: View {
                 // The thumbnails take their shapes as they're made, and those before the open
                 // photo move it from the strip's middle: back to it then.
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { measured in
-                    rowWidth = measured
+                    state.width = measured
                     if !isScrolling { goToOpenPhoto(scroll, animated: isGliding) }
                 }
                 .contentShape(.rect)
                 .onContinuousHover { phase in
                     switch phase {
                     case .active(let location):
-                        lastPointerX = location.x
+                        state.lastPointerX = location.x
                         // Growing as the pointer arrives; then as it moves, at once.
-                        withAnimation(pointerX == nil && !reducesMotion ? Self.growing : nil) { pointerX = location.x }
+                        withAnimation(state.pointerX == nil && !reducesMotion ? Self.growing : nil) { state.pointerX = location.x }
                     case .ended:
                         // To the photo clicked, once those grown have shrunk, if the pointer isn't
                         // back by then: told that it left, the strip had it back 75 ms later, and
                         // a glide begun at once was one under it (macOS 27.2).
                         withAnimation(reducesMotion ? nil : Self.growing) {
-                            pointerX = nil
+                            state.pointerX = nil
                         } completion: {
-                            if pointerX == nil, case .photoClicked(let clicked) = following {
-                                following = .openPhoto
+                            if state.pointerX == nil, case .photoClicked(let clicked) = state.following {
+                                state.following = .openPhoto
                                 isGliding = true
                                 withAnimation(reducesMotion ? nil : Self.gliding) { scroll.scrollTo(clicked, anchor: .center) }
                             }
@@ -182,8 +152,8 @@ struct PhotoStrip: View {
             .onChange(of: model.selectedPhoto, initial: true) { old, selected in
                 guard let selected else { return }
                 // The one clicked stays where it is, under the pointer (``Following``).
-                if old != selected, following == .photoClicked(selected) { return }
-                following = .openPhoto
+                if old != selected, state.following == .photoClicked(selected) { return }
+                state.following = .openPhoto
                 // Gliding from another photo of the strip; at once to the one it opens on, which
                 // may be far along it: a folder opens on the photo of it open last.
                 isGliding = old != selected
@@ -198,7 +168,7 @@ struct PhotoStrip: View {
             .onScrollPhaseChange { _, phase in
                 isScrolling = phase != .idle
                 if phase == .interacting {
-                    following = .nothing
+                    state.following = .nothing
                 } else if phase == .idle {
                     // After a glide, which going to the photo again would have cut short. Gliding
                     // there, though the strip is nearly always at it: gone to at once, the next
@@ -214,7 +184,7 @@ struct PhotoStrip: View {
         .id(model.photosOpened)
         // Hidden under the pointer, by the View menu, they aren't told that it left.
         .onDisappear {
-            pointerX = nil
+            state.pointerX = nil
             model.hoveredPhoto = nil
         }
         .offset(y: Self.lowered)
@@ -234,7 +204,7 @@ struct PhotoStrip: View {
     /// Puts the open photo in the strip's middle again, if the strip keeps it there
     /// (``Following``): gliding there if `animated`, but not with Reduce Motion.
     private func goToOpenPhoto(_ scroll: ScrollViewProxy, animated: Bool) {
-        if following == .openPhoto, let selected = model.selectedPhoto {
+        if state.following == .openPhoto, let selected = model.selectedPhoto {
             withAnimation(animated && !reducesMotion ? Self.gliding : nil) { scroll.scrollTo(selected, anchor: .center) }
         }
     }
@@ -247,6 +217,53 @@ struct PhotoStrip: View {
         // exactly, a thumbnail isn't drawn again as the pointer moves.
         guard abs(distance) < 4 * reach else { return 1 }
         return 1 + (magnification - 1) * exp(-distance * distance / (2 * reach * reach))
+    }
+}
+
+/// What the strip's thumbnails follow as the pointer moves and the row is laid out, which only those
+/// in view read (``Magnified``). As state of the strip, each change had SwiftUI go through all the
+/// photos again: with 4,000 and the pointer over them, scrolling held the app up for 4 to 7 seconds.
+/// Here, not in the model or the window: only the strip is to be drawn again for it (#386).
+@Observable private final class RowState {
+    /// Where the pointer is along the thumbnails, in their row's points: nil while it's elsewhere.
+    var pointerX: CGFloat?
+    /// Where it was last, kept once it has left: the thumbnails shrink in the order they lay in.
+    var lastPointerX: CGFloat?
+    /// How wide the row is, which keeps those grown within its ends.
+    var width: CGFloat = 0
+    /// What the strip keeps in its middle.
+    @ObservationIgnored var following = PhotoStrip.Following.openPhoto
+}
+
+/// The strip's thumbnails. A view of its own, evaluated again only for other photos: not as the
+/// pointer moves, the strip scrolls or another photo is chosen (``RowState``).
+private struct Row: View {
+    let model: PhotoModel
+    let state: RowState
+
+    var body: some View {
+        let _ = Evaluations.areLogged ? Self._logChanges() : ()
+        // On the row's head: they grow down from it, out of the toolbar.
+        LazyHStack(alignment: .top, spacing: PhotoStrip.spacing) {
+            ForEach(model.photos, id: \.self) { url in
+                // A button, as the toolbar takes a click on anything else for a drag of the
+                // window. As large as it's drawn: grown, the nearest the pointer is over
+                // its neighbours, and the one clicked. The keyboard has the strip as one
+                // (``PhotoStrip``), not thousands of buttons to go through.
+                Button {
+                    let open = model.selectedPhoto
+                    model.choose(url)
+                    if model.selectedPhoto != open {
+                        state.following = .photoClicked(url)
+                    }
+                } label: {
+                    PhotoThumbnail(model: model, url: url)
+                }
+                .buttonStyle(ThumbnailButtonStyle())
+                .focusable(false)
+                .modifier(Magnified(url: url, state: state))
+            }
+        }
     }
 }
 
@@ -264,28 +281,24 @@ private struct ThumbnailButtonStyle: ButtonStyle {
 private struct Magnified: ViewModifier {
     /// The thumbnail's photo, to say which the pointer is on (``UnderPointer``).
     let url: URL
-    /// Where the pointer is along the row: nil while it's elsewhere.
-    let pointerX: CGFloat?
-    /// Where it was last, also once it has left.
-    let lastPointerX: CGFloat?
-    /// Whether the thumbnails grow under the pointer: not with Reduce Motion.
-    let grows: Bool
-    /// How wide the row is.
-    let rowWidth: CGFloat
+    let state: RowState
+    @Environment(\.accessibilityReduceMotion) private var reducesMotion
     /// Where the thumbnail is along the row: its own to say, as the thumbnails are as wide as
     /// their photos.
     @State private var span: ClosedRange<CGFloat> = 0...0
 
     func body(content: Content) -> some View {
         let middle = (span.lowerBound + span.upperBound) / 2
-        let scale = grows ? pointerX.map { PhotoStrip.scale(at: middle - $0) } ?? 1 : 1
+        // Not with Reduce Motion.
+        let grows = !reducesMotion
+        let scale = grows ? state.pointerX.map { PhotoStrip.scale(at: middle - $0) } ?? 1 : 1
         // Grown, it spreads this far past each of its sides. Within the row's ends: the first
         // photo and the last grow inwards, where the strip's end would cut them.
         let spread = (span.upperBound - span.lowerBound) * (scale - 1) / 2
-        let inwards = scale > 1 ? max(0, spread - span.lowerBound) - max(0, span.upperBound + spread - rowWidth) : 0
+        let inwards = scale > 1 ? max(0, spread - span.lowerBound) - max(0, span.upperBound + spread - state.width) : 0
         // Where it's drawn along the row, and whether that's under the pointer.
         let drawn = (span.lowerBound - spread + inwards)...(span.upperBound + spread + inwards)
-        let isUnderPointer = pointerX.map(drawn.contains) == true
+        let isUnderPointer = state.pointerX.map(drawn.contains) == true
         content
             .preference(key: UnderPointer.self, value: isUnderPointer ? UnderPointer.Thumbnail(url: url, scale: scale) : nil)
             .scaleEffect(scale, anchor: .top)
@@ -300,7 +313,7 @@ private struct Magnified: ViewModifier {
             // The larger over the smaller, also as they shrink once the pointer has left. By the size
             // they shrink to, all alike, each lay over the one before at once, still grown: the one
             // clicked went under its neighbour, which wasn't chosen (#391).
-            .zIndex(grows ? lastPointerX.map { PhotoStrip.scale(at: middle - $0) } ?? 1 : 1)
+            .zIndex(grows ? state.lastPointerX.map { PhotoStrip.scale(at: middle - $0) } ?? 1 : 1)
     }
 }
 
@@ -326,15 +339,13 @@ nonisolated private struct UnderPointer: PreferenceKey {
 private struct PhotoThumbnail: View {
     let model: PhotoModel
     let url: URL
-    let isSelected: Bool
     @State private var image: CGImage?
     @Environment(\.displayScale) private var displayScale
 
     /// With the thumbnail the model keeps, if it does: one scrolled back to shows at once.
-    init(model: PhotoModel, url: URL, isSelected: Bool) {
+    init(model: PhotoModel, url: URL) {
         self.model = model
         self.url = url
-        self.isSelected = isSelected
         _image = State(initialValue: model.keptThumbnail(of: url))
     }
 
@@ -354,7 +365,7 @@ private struct PhotoThumbnail: View {
         // Around the photo, not the square it's fitted to.
         .clipShape(.rect(cornerRadius: 5))
         .overlay {
-            if isSelected {
+            if url == model.selectedPhoto {
                 RoundedRectangle(cornerRadius: 5).strokeBorder(.tint, lineWidth: 2)
             }
         }

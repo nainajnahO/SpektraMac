@@ -749,7 +749,8 @@ final class PhotoModel {
     /// Quick Look's thumbnail of `url`, `pixels` on its longer side, or nil where it has none that
     /// will do. A thumbnail scrolled away takes its request back, which the async call alone
     /// doesn't: flung through, a long strip's requests would be made ahead of those in view.
-    nonisolated private static func quickLookThumbnail(of url: URL, side: CGFloat, scale: CGFloat, pixels: Int) async -> CGImage? {
+    /// Away from the main actor, which it held up as the strip scrolled: it reads the photo's file.
+    @concurrent nonisolated private static func quickLookThumbnail(of url: URL, side: CGFloat, scale: CGFloat, pixels: Int) async -> CGImage? {
         // Shared with the handler below, which another thread calls: taking a request back is
         // for a thread other than the one that made it.
         nonisolated(unsafe) let request = QLThumbnailGenerator.Request(

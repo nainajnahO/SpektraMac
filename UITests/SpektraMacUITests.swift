@@ -533,6 +533,34 @@ final class SpektraMacUITests: XCTestCase {
         XCTAssertEqual(strip.frame.width / 40, 300, accuracy: 1, "300 thumbnails in the strip")
     }
 
+    /// 4,000 photos scrolled through with the pointer over their strip: the app answers within a second
+    /// all the while. Each move of the pointer along the row had the strip go through all of them again,
+    /// which held the app up for 4 to 7 seconds.
+    @MainActor func testScrollingThousandsOfPhotos() throws {
+        try launch(photos: 0)
+        defer { quit() }
+        let first = try writePhoto(named: "0001.jpg")
+        let photos = try [first] + (2...4000).map {
+            let copy = folder.appending(path: String(format: "%04d.jpg", $0))
+            try FileManager.default.copyItem(at: first, to: copy)
+            return copy
+        }
+        openInApp(photos)
+        waitTillDone(showing: "0001.jpg")
+        let window = app.windows["main"]
+        let inView = window.toolbars.scrollViews.firstMatch
+        XCTAssert(inView.waitForExistence(timeout: 10), "the strip")
+        inView.hover()
+        let clock = ContinuousClock()
+        var longest = Duration.zero
+        for delta in [-30, -30, -30, -30, -400, -400, -400, -400, 400, 400] {
+            inView.scroll(byDeltaX: CGFloat(delta), deltaY: 0)
+            // Answered by the app's main thread (``testOpeningHundredsOfPhotosTogether()``).
+            longest = max(longest, clock.measure { _ = window.title })
+        }
+        XCTAssertLessThan(longest, .seconds(1), "the longest wait for the app to answer")
+    }
+
     // MARK: Odd photos
 
     /// A photo larger than any camera's, 16000 × 12000, opens or says why it can't (#408). So does
