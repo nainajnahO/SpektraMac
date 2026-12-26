@@ -47,6 +47,24 @@ extension SpektraMacUITests {
         }
     }
 
+    /// Another size of film from its menu, to its preview, and by the clock to its final render. At a
+    /// new exposure each time, so the app renders it rather than showing a render it kept.
+    @MainActor func testTimeOfAFilmSize() throws {
+        try launch()
+        defer { quit() }
+        waitTillDone()
+        try measureTime(of: "Preview", prepare: {
+            showTab(.camera)
+            dragExposure(from: 0.5 + 0.03 * Double(step), to: 0.52 + 0.03 * Double(step))
+            showTab(.film)
+            waitTillDone()
+            Thread.sleep(forTimeInterval: 1)
+        }) {
+            choose(filmSize: step.isMultiple(of: 2) ? "6×7 cm" : "35 mm")
+            waitTillDone()
+        }
+    }
+
     /// The next of the photos opened together, View › Next Photo, to its final render.
     @MainActor func testTimeOfTheNextPhoto() throws {
         try launch()

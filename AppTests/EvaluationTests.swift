@@ -251,6 +251,18 @@ extension PhotoModelTests {
             #expect(choice.renders.isEmpty, "\(choice.renders)")
         }
 
+        /// Another size of film, as its menu sets it: a preview and the finished render, as Undo of a
+        /// slider's change does, within Undo's counts, and none of the menus, the toolbar or the strip.
+        @Test(.tags(.logic)) func filmSize() async throws {
+            try await open(2)
+            let choice = try await evaluations {
+                model.controls = model.controls.choosing(filmSize: .sixBySeven)
+            } until: { $0.contains(where: isStrips) }
+            #expect(!choice.menus && choice.toolbar == 0 && choice.strip == 0, "\(choice)")
+            #expect(choice.isAtMost((window: 4, toolbar: 0, settings: 5, strip: 0)), "\(choice)")
+            #expect(choice.renders.count(where: isFinished) == 1, "\(choice.renders)")
+        }
+
         // MARK: Looks
 
         /// Copy Look changes nothing on screen, so it evaluates nothing again. Paste Look of another

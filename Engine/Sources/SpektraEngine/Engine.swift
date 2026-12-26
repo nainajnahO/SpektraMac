@@ -13,6 +13,9 @@ public struct Controls: Codable, Sendable, Hashable {
     /// Stock names (`profiles/<stock>.json`).
     public var film = "kodak_portra_400"
     public var paper = "kodak_portra_endura"
+    /// The size of the film in the camera, or `nil` for 35 mm: optional, so looks and edits kept
+    /// from before there was a choice still read.
+    public var filmSize: FilmSize?
     /// Scan the developed film itself instead of a print of it (`io.scan_film`).
     public var scanFilm = false
     /// The minutes a black-and-white film, and print film, are developed for: the nearest their
@@ -153,6 +156,22 @@ public struct Controls: Codable, Sendable, Hashable {
     }
 }
 
+/// A size of film: the photo is as if taken on all of it, so on a larger one the grain and what
+/// spreads in the film or from a filter are smaller in the photo.
+public enum FilmSize: String, Codable, Sendable, CaseIterable {
+    case thirtyFive = "35mm", sixBySeven = "6x7", fourByFive = "4x5"
+
+    /// The frame's long side, in mm. Spektrafilm's own 35 for 35 mm film, whose frame is 36; 6×7
+    /// and 4×5 are the parts of a roll and a sheet that are exposed.
+    var longSideMm: Double {
+        switch self {
+        case .thirtyFive: 35
+        case .sixBySeven: 70
+        case .fourByFive: 120
+        }
+    }
+}
+
 /// The app's rules for the settings: what each Reset button resets, what Undo is called, what
 /// choosing a film sets, how a preset is made renderable, where the Exposure slider lands, and the
 /// strips' frames. Here rather than in the app, so they're tested; the app keeps the state and
@@ -249,6 +268,13 @@ extension Controls {
         return controls
     }
 
+    /// These controls with film of `filmSize`: none for 35 mm, as before a choice.
+    public func choosing(filmSize: FilmSize) -> Controls {
+        var controls = self
+        controls.filmSize = filmSize == .thirtyFive ? nil : filmSize
+        return controls
+    }
+
     /// These controls with `paper`, developed its standard way.
     public func choosing(paper: String) -> Controls {
         var controls = self
@@ -327,13 +353,14 @@ public struct Edit: Sendable, Hashable, Codable {
     }
 
     /// The settings group a change is in, as the panel names it: the change's Undo name. The stocks,
-    /// Print | Film and the development times, which no adjustment resets, come first. Then the
+    /// the film's size, Print | Film and the development times, which no adjustment resets, come first. Then the
     /// first adjustment with a control that changed: the first whose reset to `old` changes `new`,
     /// so ``resetting(_:to:)`` is the one list of each group's controls.
     public static func groupName(changedFrom old: Edit, to new: Edit) -> String {
         let (before, after) = (old.controls, new.controls)
         if after.film != before.film { return "Film" }
         if after.paper != before.paper { return "Paper" }
+        if after.filmSize != before.filmSize { return "Film Size" }
         if after.scanFilm != before.scanFilm { return "Print or Film" }
         if after.filmDevelopmentTime != before.filmDevelopmentTime
             || after.paperDevelopmentTime != before.paperDevelopmentTime {
@@ -1067,6 +1094,7 @@ public actor Engine {
         parameters.io.outputColorSpace = outputSpace
         parameters.io.outputCctfEncoding = mode == .export  // the display is colour-managed: linear
         parameters.io.scanFilm = controls.scanFilm
+        parameters.camera.filmFormatMm = (controls.filmSize ?? .thirtyFive).longSideMm
         parameters.filmRender.developmentTime = controls.filmDevelopmentTime
         parameters.printRender.developmentTime = controls.paperDevelopmentTime
         parameters.enlarger.printExposure = controls.printExposure

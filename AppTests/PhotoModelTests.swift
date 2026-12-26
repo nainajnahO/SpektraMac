@@ -482,6 +482,11 @@ final class PhotoModelTests {
             + "\(lens) · halation · couplers · grain · burn · glare")
         #expect(model.editRecord.keywords == [model.filmName, model.paperName, "SpektraMac"])
 
+        // A size other than 35 mm is named.
+        model.controls = model.controls.choosing(filmSize: .sixBySeven)
+        #expect(model.editRecord.summary.contains(" · \(stops) EV · 6×7 cm film · \(lens) · "))
+        model.controls = model.controls.choosing(filmSize: .thirtyFive)
+
         // Scanned, the print's own adjustments are left out.
         model.controls.scanFilm = true
         #expect(model.editRecord.summary == "\(model.filmName), scanned · \(stops) EV · \(lens) · halation · couplers · grain")

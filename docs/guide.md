@@ -255,6 +255,13 @@ The film stock (see [Films and papers](#films-and-papers)). Choosing a film also
 
 Otherwise the settings stay as they are.
 
+### Size
+
+The size of the film in the camera: 35 mm (the standard), 6×7 cm or 4×5 in. The photo is as if taken on all of it,
+cropped or not. A larger film is enlarged less for the same photo, so its grain is finer, fine detail crisper, and the
+glow of halation and the diffusion filters smaller. The colours stay the film's. The difference is mostly in the
+detail: zoom in to see it.
+
 ### Development
 
 Under Kodak Double-X, how long the film is developed for: 4, 5, 6.5 (the standard), 9 or 12 minutes, the times its

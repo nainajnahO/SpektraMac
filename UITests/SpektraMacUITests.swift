@@ -62,6 +62,34 @@ final class SpektraMacUITests: XCTestCase {
         XCTAssertTrue(showSwitch.isEnabled, "the Print | Film switch on a negative")
     }
 
+    // MARK: Film size
+
+    /// The Size menu lists the sizes, smallest first, with 35 mm chosen to begin with. One chosen
+    /// shows in the row and stays with another film, and Undo, which names it, puts back 35 mm.
+    @MainActor func testFilmSizeStaysWithAnotherFilm() throws {
+        try launch()
+        defer { quit() }
+        showTab(.film)
+        let size = app.popUpButtons["Size"]
+        XCTAssert(size.waitForExistence(timeout: 5), "Size on the Film tab")
+        XCTAssertEqual(size.value as? String, "35 mm")
+        size.click()
+        XCTAssertEqual(size.menuItems.allElementsBoundByIndex.map(\.title), ["35 mm", "6×7 cm", "4×5 in"])
+        app.typeKey(.escape, modifierFlags: [])
+        choose(filmSize: "6×7 cm")
+        waitTillDone()
+        XCTAssertEqual(size.value as? String, "6×7 cm")
+        let undo = undoItem()
+        XCTAssert(undo.title.contains("Undo Film Size"), "Edit › Undo shows “\(undo.title)”")
+        choose(film: "Kodak Gold 200")
+        waitTillDone()
+        XCTAssertEqual(size.value as? String, "6×7 cm", "with another film")
+        app.typeKey("z", modifierFlags: .command)
+        app.typeKey("z", modifierFlags: .command)
+        waitTillDone()
+        XCTAssertEqual(size.value as? String, "35 mm", "after Undo")
+    }
+
     // MARK: Black-and-white film
 
     /// A black-and-white film has a Development control, as the print film it's printed on has,
@@ -1852,6 +1880,11 @@ final class SpektraMacUITests: XCTestCase {
     @MainActor private func choose(film: String) {
         app.popUpButtons["Film"].click()
         app.menuItems[film].click()
+    }
+
+    @MainActor func choose(filmSize: String) {
+        app.popUpButtons["Size"].click()
+        app.menuItems[filmSize].click()
     }
 
     /// The settings panel.

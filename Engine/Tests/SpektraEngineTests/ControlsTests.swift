@@ -17,7 +17,7 @@ private func json(_ controls: Controls) throws -> [String: Any] {
 /// Controls with every stored property away from its default, whatever they are, through the
 /// preset's JSON: each number moved by 1 (whole numbers kept whole, so the exposure mark becomes
 /// the next one) and each Boolean flipped, nested ones too, the stock names changed, and the
-/// development times, which a preset leaves out at their default, given.
+/// film's size and development times, which a preset leaves out at their default, given.
 private func variedControls() throws -> Controls {
     func vary(_ value: Any) -> Any {
         switch value {
@@ -31,6 +31,7 @@ private func variedControls() throws -> Controls {
     var varied = try json(Controls()).mapValues(vary)
     varied["film"] = "kodak_gold_200"
     varied["paper"] = "kodak_2383"
+    varied["filmSize"] = "6x7"
     varied["filmDevelopmentTime"] = 9.0
     varied["paperDevelopmentTime"] = 7.0
     return try Controls(preset: JSONSerialization.data(withJSONObject: varied))
@@ -53,7 +54,7 @@ private func readings(centreWeighted ev: Double) -> MeteringReadings {
     MeteringReadings(luminance: [Double](repeating: 0.184 * exp2(-ev), count: 16), width: 4, height: 4, regions: nil)
 }
 
-/// Every stored property but the stocks, their development and Print | Film is reset by exactly
+/// Every stored property but the stocks, the film's size, their development and Print | Film is reset by exactly
 /// one adjustment, to the defaults it's given: a new control fails here until it's placed in one.
 @Test(.tags(.logic)) func everyControlIsResetByOneAdjustment() throws {
     let (defaults, varied) = (Controls(), try variedControls())
@@ -68,13 +69,13 @@ private func readings(centreWeighted ev: Double) -> MeteringReadings {
         }
     }
     for name in controlNames {
-        let expected = ["film", "paper", "scanFilm", "filmDevelopmentTime", "paperDevelopmentTime"].contains(name) ? 0 : 1
+        let expected = ["film", "filmSize", "paper", "scanFilm", "filmDevelopmentTime", "paperDevelopmentTime"].contains(name) ? 0 : 1
         #expect(resetBy[name, default: []].count == expected, "\(name) is reset by \(resetBy[name] ?? [])")
     }
 }
 
 /// A change's Undo name is its group's title in the panel: an adjustment's for a change to the
-/// controls it resets, and their own for the stocks, Print | Film and the development times, which
+/// controls it resets, and their own for the stocks, the film's size, Print | Film and the development times, which
 /// no adjustment resets. A step that changes several groups is named by the stocks first: choosing
 /// a film, even one whose saved defaults set every control, and choosing a paper.
 @Test(.tags(.logic)) func undoNamesAreTheGroupsTitles() throws {
@@ -89,6 +90,7 @@ private func readings(centreWeighted ev: Double) -> MeteringReadings {
     }
     #expect(name { $0.film = "kodak_gold_200" } == "Film")
     #expect(name { $0.paper = "kodak_2383" } == "Paper")
+    #expect(name { $0.filmSize = .sixBySeven } == "Film Size")
     #expect(name { $0.scanFilm = true } == "Print or Film")
     #expect(name { $0.filmDevelopmentTime = 9 } == "Development")
     #expect(name { $0.paperDevelopmentTime = 7 } == "Development")

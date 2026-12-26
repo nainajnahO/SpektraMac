@@ -41,6 +41,12 @@ struct SettingsPanel: View {
                 case .film:
                     ChoiceRow(title: "Film", sections: stockSections(model.films), selection: $model.film,
                               controls: $model.controls, choosing: model.controls(choosing:))
+                    ChoiceRow(title: "Size",
+                              sections: [.init(heading: nil, choices: FilmSize.allCases.map { ($0.name, $0) })],
+                              selection: Binding(get: { model.controls.filmSize ?? .thirtyFive },
+                                                 set: { model.controls = model.controls.choosing(filmSize: $0) }),
+                              controls: $model.controls) { model.controls.choosing(filmSize: $0) }
+                    .help("The size of the film in the camera. On a larger one the grain is finer and the glow around bright light smaller.")
                     DevelopmentRow(stock: model.controls.film, minutes: \.filmDevelopmentTime, showsTimes: showsFilmTimes) { showsFilmTimes.toggle() }
                     AdjustmentGroup("Halation", systemImage: "sun.haze", adjustment: .halation,
                                     isOn: $model.controls.halation) {
@@ -334,7 +340,7 @@ private struct CircleToggleStyle: ToggleStyle {
     }
 }
 
-/// The Film or Paper row, or a diffusion filter's: its choices in a pop-up menu (``ChoiceMenu``).
+/// The Film, Size or Paper row, or a diffusion filter's: its choices in a pop-up menu (``ChoiceMenu``).
 /// A row of its own, as `LabeledContent` gives its content at most about half the row, cutting
 /// short names. The menu carries the title for assistive apps, as a slider or switch does here,
 /// so the title beside it isn't an element of its own, read twice.
@@ -805,6 +811,16 @@ private struct DiffusionGroup: View {
     /// The range of one of this filter's settings (``Controls/ranges``).
     private func range(_ setting: WritableKeyPath<Parameters.DiffusionFilter, Double>) -> ClosedRange<Double> {
         Controls.range(filter.appending(path: setting))
+    }
+}
+
+extension FilmSize {
+    var name: String {
+        switch self {
+        case .thirtyFive: "35 mm"
+        case .sixBySeven: "6×7 cm"
+        case .fourByFive: "4×5 in"
+        }
     }
 }
 

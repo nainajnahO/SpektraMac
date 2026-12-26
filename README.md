@@ -53,7 +53,8 @@ film itself) and its scan.
 - **The camera.** Exposure from the photo as shot, with a click to meter it on the whole frame, or on the faces,
   people or objects it finds; highlight recovery; diffusion filters (Glimmerglass, Black Pro-Mist, Pro-Mist, CineBloom).
 - **The film.** Halation and light scattering in the emulsion, the DIR couplers behind film's saturation and edge
-  contrast, grain from silver halide particles, and for black-and-white film the development time.
+  contrast, grain from silver halide particles, the film's size (35 mm, 6×7 cm or 4×5 in), and for black-and-white
+  film the development time.
 - **The print.** Enlarger exposure and colour filters, preflash, paper contrast, a darkroom burn for bright skies,
   a diffusion filter on the enlarger and glare, with the print's tone curve on a graph you can drag.
 - **Live.** A preview in about 20 ms while you drag, and the full look when you let go. Point at a film or paper in
