@@ -499,7 +499,7 @@
 					<key>baselineIntegrationDisplayName</key>
 					<string>Local Baseline</string>
 					<key>maxPercentRegression</key>
-					<real>100.0</real>
+					<real>60.0</real>
 					<key>maxPercentRelativeStandardDeviation</key>
 					<real>100.0</real>
 				</dict>
