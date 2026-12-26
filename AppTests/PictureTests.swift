@@ -79,7 +79,56 @@ extension PhotoModelTests {
             try await expectApproved(PhotoStrip(model: model, width: 400), named: "strip", width: 400, height: 52)
         }
 
+        /// From a wide photo to an upright one, the canvas is as it was until the upright one's first
+        /// render: the wide one was squeezed into its shape (#391). Compared with itself, not with an
+        /// approved picture. The settings beside it, at the right, are already the next photo's.
+        @Test(.tags(.picture)) func photoLeftKeepsItsShapeUntilTheNextShows() async throws {
+            try await open([photo(1), photo(2, width: 800, height: 1200)])
+            let hosting = hosting(ContentView(), width: 1100, height: 760, appearance: .aqua)
+            try await Task.sleep(for: .seconds(1))
+            let canvas = CGRect(x: 0, y: 0, width: 2 * (1100 - 300), height: 2 * 760)
+            let before = try #require(try picture(of: hosting).cropping(to: canvas))
+            let left = model.photo?.id
+            model.step(by: 1)
+            // At each turn of the main actor: the render comes in a later one.
+            let deadline = ContinuousClock.now + .seconds(30)
+            while model.photo?.id == left {
+                guard ContinuousClock.now < deadline else { throw TimedOut() }
+                await Task.yield()
+            }
+            #expect(model.displayedPhoto?.id == left)
+            let meanwhile = try #require(try picture(of: hosting).cropping(to: canvas))
+            if try pixels(of: before) != pixels(of: meanwhile) {
+                Attachment.record(before, named: "before", as: .png)
+                Attachment.record(meanwhile, named: "meanwhile", as: .png)
+                Issue.record("The canvas changed before the next photo's first render")
+            }
+        }
+
         // MARK: Comparing
+
+        /// `view` in a hosting view of its own, on the window's background, as out of a window there's
+        /// none.
+        private func hosting(_ view: some View, width: Int, height: Int, appearance: NSAppearance.Name) -> NSView {
+            let hosting = NSHostingView(rootView: view.environment(model)
+                .environment(\._accessibilityDifferentiateWithoutColor, false)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Color(nsColor: .windowBackgroundColor)))
+            hosting.frame = CGRect(x: 0, y: 0, width: width, height: height)
+            hosting.appearance = NSAppearance(named: appearance)
+            return hosting
+        }
+
+        /// `view` as it is now, at 2×.
+        private func picture(of view: NSView) throws -> CGImage {
+            let (width, height) = (Int(view.bounds.width), Int(view.bounds.height))
+            let rep = try #require(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: width * 2, pixelsHigh: height * 2,
+                                                    bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                                    colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+            rep.size = view.bounds.size
+            view.cacheDisplay(in: view.bounds, to: rep)
+            return try #require(rep.cgImage)
+        }
 
         /// Draws `view` at `width` × `height` points, light and dark, and expects each picture to be the
         /// approved one named `name`, `-light` or `-dark`: its size, and each pixel's channels within
@@ -87,21 +136,10 @@ extension PhotoModelTests {
         /// turns it on.
         private func expectApproved(_ view: some View, named name: String, width: Int, height: Int) async throws {
             for (look, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
-                // On the window's background, as out of a window there's none.
-                let hosting = NSHostingView(rootView: view.environment(model)
-                    .environment(\._accessibilityDifferentiateWithoutColor, false)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(Color(nsColor: .windowBackgroundColor)))
-                hosting.frame = CGRect(x: 0, y: 0, width: width, height: height)
-                hosting.appearance = NSAppearance(named: appearance)
+                let hosting = hosting(view, width: width, height: height, appearance: appearance)
                 // Laid out, and what its views load once they appear, such as the strip's thumbnails.
                 try await Task.sleep(for: .seconds(1))
-                let rep = try #require(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: width * 2, pixelsHigh: height * 2,
-                                                        bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
-                                                        colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
-                rep.size = hosting.bounds.size
-                hosting.cacheDisplay(in: hosting.bounds, to: rep)
-                let picture = try #require(rep.cgImage)
+                let picture = try picture(of: hosting)
                 let file = "\(name)-\(look)"
                 guard let url = Bundle(for: PictureTests.self).url(forResource: file, withExtension: "png"),
                       let approved = NSImage(contentsOf: url)?.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
@@ -158,22 +196,26 @@ extension PhotoModelTests {
 
         /// Opens `count` photos, the first showing, once its renders and thumbnails are done.
         private func open(_ count: Int) async throws {
-            let urls = try (1...count).map { try photo($0) }
+            try await open((1...count).map { try photo($0) })
+        }
+
+        /// Opens `urls`, the first showing, once its renders and thumbnails are done.
+        private func open(_ urls: [URL]) async throws {
             let before = model.log.count
             model.open(urls)
             try await until { model.log.dropFirst(before).contains { $0.message.contains("thumbnails in") } }
         }
 
-        /// Photo `number`, of 1200 × 800 in the test's folder: a gradient, a little different for each,
+        /// Photo `number`, of 1200 × 800 unless told, in the test's folder: a gradient, a little different for each,
         /// as a photo's edit is kept by its contents.
-        private func photo(_ number: Int) throws -> URL {
-            let context = try #require(CGContext(data: nil, width: 1200, height: 800, bitsPerComponent: 8, bytesPerRow: 0,
+        private func photo(_ number: Int, width: Int = 1200, height: Int = 800) throws -> URL {
+            let context = try #require(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
                                                  space: CGColorSpace(name: CGColorSpace.sRGB)!,
                                                  bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
             let colours = [CGColor(srgbRed: 0.05, green: 0.1, blue: 0.4, alpha: 1),
                            CGColor(srgbRed: 0.95, green: 0.7, blue: Double(number) / 10, alpha: 1)]
             let gradient = try #require(CGGradient(colorsSpace: nil, colors: colours as CFArray, locations: nil))
-            context.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: 1200, y: 800), options: [])
+            context.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: width, y: height), options: [])
             let url = folder.appending(path: "\(number).jpg")
             let record = EditRecord(software: "PictureTests", summary: "", keywords: [], controls: Controls())
             try #require(context.makeImage()).write(to: url, as: .jpeg, metadata: nil, record: record)

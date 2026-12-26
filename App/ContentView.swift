@@ -738,7 +738,8 @@ private struct ImageCanvas: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .clipped()
         .background(.black.opacity(0.05))
-        .onChange(of: model.photo?.id) {
+        // Once another photo shows, not as it opens: the one left stays as it was zoomed till then.
+        .onChange(of: model.displayedPhoto?.id) {
             zoom = 1
             offset = .zero
         }
@@ -755,7 +756,8 @@ private struct ImageCanvas: View {
         .onChange(of: fittedLongSide, initial: true) { _, pixels in
             model.canvasLongSide = pixels
         }
-        .onChange(of: zoom > 1, initial: true) { _, wants in
+        // Not for a photo just opened, while the one left is still on screen zoomed.
+        .onChange(of: zoom > 1 && model.displayedPhoto?.id == model.photo?.id, initial: true) { _, wants in
             model.wantsFullResolution = wants
         }
     }
@@ -885,7 +887,7 @@ private struct ImageCanvas: View {
 
     /// While the pointer is on a mark's dot: the region that mark meters, tinted.
     @ViewBuilder private var meteringOverlay: some View {
-        if let photo = model.photo {
+        if let photo = model.displayedPhoto {
             ZStack {
                 ForEach(model.hoveredMarks, id: \.self) { mark in
                     if let overlay = photo.meteringOverlays[mark] {
@@ -919,10 +921,10 @@ private struct ImageCanvas: View {
         return model.showsFilm ? "\(name) on \(model.filmName)" : "\(name) on \(model.filmName), printed on \(model.paperName)"
     }
 
-    /// The photo's size scaled to fit `size`, with a margin: the photo's own shape, whichever
-    /// render is shown, so swapping renders can't move it.
+    /// The size of the photo on screen scaled to fit `size`, with a margin: the photo's own shape,
+    /// whichever render is shown, so swapping renders can't move it.
     private func fittedSize(in size: CGSize) -> CGSize {
-        guard let photo = model.photo else { return .zero }
+        guard let photo = model.displayedPhoto else { return .zero }
         return Self.fitted(CGSize(width: photo.width, height: photo.height), in: size)
     }
 
@@ -933,16 +935,17 @@ private struct ImageCanvas: View {
         return CGSize(width: content.width * scale, height: content.height * scale)
     }
 
-    /// The fitted photo's long side in screen pixels.
+    /// The open photo's long side fitted, in screen pixels, for its renders: also before the first.
     private var fittedLongSide: Int {
-        let fitted = fittedSize(in: visibleSize)
+        guard let photo = model.photo else { return 0 }
+        let fitted = Self.fitted(CGSize(width: photo.width, height: photo.height), in: visibleSize)
         return Int((max(fitted.width, fitted.height) * displayScale).rounded(.up))
     }
 
     /// The most the photo zooms: 4 points per photo pixel.
     private var maxZoom: CGFloat {
         let fitted = fittedSize(in: visibleSize)
-        guard let photo = model.photo, fitted.width > 0 else { return 1 }
+        guard let photo = model.displayedPhoto, fitted.width > 0 else { return 1 }
         return max(1, 4 * CGFloat(photo.width) / fitted.width)
     }
 
