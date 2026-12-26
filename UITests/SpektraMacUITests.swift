@@ -118,6 +118,7 @@ final class SpektraMacUITests: XCTestCase {
             XCUIElement.perform(withKeyModifiers: .option) {
                 Thread.sleep(forTimeInterval: 1)
                 XCTAssert(athanor.exists, "press \(press): the other colour model's name")
+                XCTAssertEqual(athanor.frame.minY, row.minY, "press \(press): the film's place in the menu")
                 let held = try? pixels(of: window, in: canvas)
                 XCTAssertNotEqual(held, plain, "press \(press): the photo with the other colour model")
                 XCTAssertEqual(held, other ?? held, "press \(press): the photo as with Option held before")
@@ -140,12 +141,15 @@ final class SpektraMacUITests: XCTestCase {
         film.click()
         XCTAssert(athanor.waitForExistence(timeout: 5), "the colour model chosen, as the menu opens again")
         XCTAssert(app.menuItems["Hold ⌥ for Hanatos 2025"].exists, "what Option does now")
+        let chosenRow = athanor.frame
         athanor.hover()
         Thread.sleep(forTimeInterval: 1)
         XCTAssertEqual(try pixels(of: window, in: canvas), other, "the photo with the colour model chosen")
         XCUIElement.perform(withKeyModifiers: .option) {
             Thread.sleep(forTimeInterval: 1)
             XCTAssert(hanatos.exists, "the colour model before, with Option held")
+            // It scrolled by a row, from under the pointer, as the names' widths differ.
+            XCTAssertEqual(hanatos.frame.minY, chosenRow.minY, "the film's place in the menu, with Option held")
             XCTAssertEqual(try? pixels(of: window, in: canvas), plain, "the photo with the colour model before")
         }
         app.typeKey(.escape, modifierFlags: [])

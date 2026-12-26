@@ -639,9 +639,18 @@ private struct ChoiceMenu<Value: Hashable>: NSViewRepresentable {
         }
 
         func menuNeedsUpdate(_ menu: NSMenu) {
-            guard !isOpen else { return }
-            isOptionHeld = NSEvent.modifierFlags.contains(.option)
+            guard !isOpen, parent.note != nil else { return }
             readNotes(in: menu)
+            // As wide as the wider of the notes, with Option held or not: an open menu that changes
+            // its width can scroll by a row, from under the pointer.
+            menu.minimumWidth = 0
+            menu.minimumWidth = [true, false].map { isHeld in
+                isOptionHeld = isHeld
+                showNotes(in: menu)
+                return menu.size.width
+            }.max()!
+            isOptionHeld = NSEvent.modifierFlags.contains(.option)
+            showNotes(in: menu)
         }
 
         private func showNotes(in menu: NSMenu) {
