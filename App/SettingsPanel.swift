@@ -20,6 +20,16 @@ struct SettingsPanel: View {
     @State private var showsFilmTimes = false
     @State private var showsPrintTimes = false
 
+    private static let filmHelp = """
+        The film, and the colour engine that works out the light it sees from the photo's colours.
+
+        Hanatos 2025 takes the smoothest light that fits.
+
+        Athanor 2027 goes by measurements of real things, such as skin and leaves.
+
+        Hold ⌥ in the menu for the other engine.
+        """
+
     var body: some View {
         @Bindable var model = model
         let _ = Evaluations.areLogged ? Self._logChanges() : ()
@@ -39,18 +49,17 @@ struct SettingsPanel: View {
                     }
                     DiffusionGroup(title: "Lens diffusion", adjustment: .cameraDiffusion, filter: \.cameraDiffusion)
                 case .film:
-                    ChoiceRow(title: "Film", sections: stockSections(model.films), selection: $model.film,
+                    ChoiceRow(title: "Film", help: Self.filmHelp, sections: stockSections(model.films), selection: $model.film,
                               controls: $model.controls, choosing: model.controls(choosing:),
                               withOption: model.controlsWithOtherColourModel(choosing:),
                               note: { ($0.colourModel ?? .hanatos).name },
                               hint: { "Hold ⌥ for \(model.colourModel.other.name)" })
-                    .help("The film, and the colour engine that works out the light it sees from the photo's colours. Hanatos 2025 takes the smoothest light that fits; Athanor 2027 goes by measurements of real things, such as skin and leaves. Hold ⌥ in the menu for the other one.")
                     ChoiceRow(title: "Size",
+                              help: "The size of the film in the camera. On a larger one the grain is finer and the glow around bright light smaller.",
                               sections: [.init(heading: nil, choices: FilmSize.allCases.map { ($0.name, $0) })],
                               selection: Binding(get: { model.controls.filmSize ?? .thirtyFive },
                                                  set: { model.controls = model.controls.choosing(filmSize: $0) }),
                               controls: $model.controls) { model.controls.choosing(filmSize: $0) }
-                    .help("The size of the film in the camera. On a larger one the grain is finer and the glow around bright light smaller.")
                     DevelopmentRow(stock: model.controls.film, minutes: \.filmDevelopmentTime, showsTimes: showsFilmTimes) { showsFilmTimes.toggle() }
                     AdjustmentGroup("Halation", systemImage: "sun.haze", adjustment: .halation,
                                     isOn: $model.controls.halation) {
@@ -350,6 +359,8 @@ private struct CircleToggleStyle: ToggleStyle {
 /// so the title beside it isn't an element of its own, read twice.
 private struct ChoiceRow<Value: Hashable>: View {
     let title: String
+    /// What it's for, on a button beside the title.
+    var help: String?
     let sections: [ChoiceMenu<Value>.Section]
     @Binding var selection: Value
     @Binding var controls: Controls
@@ -363,14 +374,44 @@ private struct ChoiceRow<Value: Hashable>: View {
 
     var body: some View {
         HStack {
-            Text(title)
-                .fixedSize()
-                .accessibilityHidden(true)
+            HStack(spacing: 4) {
+                Text(title)
+                    .fixedSize()
+                    .accessibilityHidden(true)
+                if let help {
+                    HelpButton(about: title, help: help)
+                }
+            }
             Spacer(minLength: 8)
             ChoiceMenu(sections: sections, selection: $selection, controls: $controls, choosing: choosing,
                        withOption: withOption, note: note, hint: hint)
                 .layoutPriority(1)
                 .accessibilityLabel(title)
+        }
+    }
+}
+
+/// A row's help on a button of its own beside its title: a help tag on hover and a popover on a click.
+private struct HelpButton: View {
+    /// The row's title.
+    let about: String
+    let help: String
+    @State private var showsHelp = false
+
+    var body: some View {
+        Button {
+            showsHelp.toggle()
+        } label: {
+            Image(systemName: "info.circle")
+        }
+        .buttonStyle(.borderless)
+        .accessibilityLabel("About \(about.lowercased())")
+        .help(help)
+        .popover(isPresented: $showsHelp) {
+            Text(help)
+                .frame(width: 220, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding()
         }
     }
 }
@@ -391,9 +432,6 @@ private struct DevelopmentRow: View {
     let showsTimes: Bool
     /// Shows the picker, or hides it.
     let toggleTimes: () -> Void
-    @State private var showsHelp = false
-
-    private static let help = "How long it's developed for, from the times its curves were measured at. Longer gives more contrast."
 
     var body: some View {
         if let times = model.developmentTimes(of: stock, asking: model.controls[keyPath: minutes]) {
@@ -407,22 +445,8 @@ private struct DevelopmentRow: View {
                         Text("Development")
                             // The time's button says it.
                             .accessibilityHidden(true)
-                        // The row's help on a button of its own: a help tag on hover and a popover
-                        // on a click.
-                        Button {
-                            showsHelp.toggle()
-                        } label: {
-                            Image(systemName: "info.circle")
-                        }
-                        .buttonStyle(.borderless)
-                        .accessibilityLabel("About development")
-                        .help(Self.help)
-                        .popover(isPresented: $showsHelp) {
-                            Text(Self.help)
-                                .frame(width: 220, alignment: .leading)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .padding()
-                        }
+                        HelpButton(about: "Development",
+                                   help: "How long it's developed for, from the times its curves were measured at. Longer gives more contrast.")
                     }
                     Button {
                         withAnimation(.snappy) { toggleTimes() }
