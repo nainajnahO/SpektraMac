@@ -65,6 +65,24 @@ extension SpektraMacUITests {
         }
     }
 
+    /// The film again with the other colour model, Option held in its menu, and back: timed as another
+    /// size of film is.
+    @MainActor func testTimeOfAColourModel() throws {
+        try launch()
+        defer { quit() }
+        waitTillDone()
+        try measureTime(of: "Preview", prepare: {
+            showTab(.camera)
+            dragExposure(from: 0.5 + 0.03 * Double(step), to: 0.52 + 0.03 * Double(step))
+            showTab(.film)
+            waitTillDone()
+            Thread.sleep(forTimeInterval: 1)
+        }) {
+            chooseColourModel(other: step.isMultiple(of: 2))
+            waitTillDone()
+        }
+    }
+
     /// The next of the photos opened together, View › Next Photo, to its final render.
     @MainActor func testTimeOfTheNextPhoto() throws {
         try launch()

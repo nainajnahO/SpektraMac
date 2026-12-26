@@ -13,6 +13,9 @@ public struct Controls: Codable, Sendable, Hashable {
     /// Stock names (`profiles/<stock>.json`).
     public var film = "kodak_portra_400"
     public var paper = "kodak_portra_endura"
+    /// How a photo's colours become the light the film sees, or `nil` for Hanatos 2025: optional, so
+    /// looks and edits kept from before there was a choice still read.
+    public var colourModel: ColourModel?
     /// The size of the film in the camera, or `nil` for 35 mm: optional, so looks and edits kept
     /// from before there was a choice still read.
     public var filmSize: FilmSize?
@@ -156,6 +159,20 @@ public struct Controls: Codable, Sendable, Hashable {
     }
 }
 
+/// How three numbers a colour, a photo's, become the whole spectrum a film's layers see. Many
+/// spectra fit each colour, and each model picks differently. The raw value is Spektrafilm's name
+/// for it (`settings.rgb_to_raw_method`).
+public enum ColourModel: String, Codable, Sendable, CaseIterable {
+    /// Smooth spectra, made to fit each colour: what Spektrafilm's film profiles were matched with.
+    case hanatos = "hanatos2025"
+    /// Spectra fitted to measured ones of skin, leaves, soils and pigments, by Paulo Cunha Martins
+    /// (https://github.com/alchemy-color/athanor, CC BY-SA 4.0).
+    case athanor = "athanor2027"
+
+    /// The one that isn't this one.
+    public var other: ColourModel { self == .hanatos ? .athanor : .hanatos }
+}
+
 /// A size of film: the photo is as if taken on all of it, so on a larger one the grain and what
 /// spreads in the film or from a filter are smaller in the photo.
 public enum FilmSize: String, Codable, Sendable, CaseIterable {
@@ -268,6 +285,13 @@ extension Controls {
         return controls
     }
 
+    /// These controls with `colourModel`: none for Hanatos, as before a choice.
+    public func choosing(colourModel: ColourModel) -> Controls {
+        var controls = self
+        controls.colourModel = colourModel == .hanatos ? nil : colourModel
+        return controls
+    }
+
     /// These controls with film of `filmSize`: none for 35 mm, as before a choice.
     public func choosing(filmSize: FilmSize) -> Controls {
         var controls = self
@@ -353,13 +377,15 @@ public struct Edit: Sendable, Hashable, Codable {
     }
 
     /// The settings group a change is in, as the panel names it: the change's Undo name. The stocks,
-    /// the film's size, Print | Film and the development times, which no adjustment resets, come first. Then the
+    /// the colour model, the film's size, Print | Film and the development times, which no adjustment
+    /// resets, come first. Then the
     /// first adjustment with a control that changed: the first whose reset to `old` changes `new`,
     /// so ``resetting(_:to:)`` is the one list of each group's controls.
     public static func groupName(changedFrom old: Edit, to new: Edit) -> String {
         let (before, after) = (old.controls, new.controls)
         if after.film != before.film { return "Film" }
         if after.paper != before.paper { return "Paper" }
+        if after.colourModel != before.colourModel { return "Colour Engine" }
         if after.filmSize != before.filmSize { return "Film Size" }
         if after.scanFilm != before.scanFilm { return "Print or Film" }
         if after.filmDevelopmentTime != before.filmDevelopmentTime
@@ -1094,6 +1120,7 @@ public actor Engine {
         parameters.io.outputColorSpace = outputSpace
         parameters.io.outputCctfEncoding = mode == .export  // the display is colour-managed: linear
         parameters.io.scanFilm = controls.scanFilm
+        parameters.settings.rgbToRawMethod = controls.colourModel ?? .hanatos
         parameters.camera.filmFormatMm = (controls.filmSize ?? .thirtyFive).longSideMm
         parameters.filmRender.developmentTime = controls.filmDevelopmentTime
         parameters.printRender.developmentTime = controls.paperDevelopmentTime

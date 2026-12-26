@@ -56,6 +56,43 @@ func rawLUTMatchesPython(film: String) throws {
     expectParity(difference.maxRelative, below: 1e-6, "raw tc LUT max rel", case: film)
 }
 
+/// The athanor2027 LUT, relative to its neutral, against Spektrafilm's `compute_reflectance_tc_lut`
+/// (experimental, commit 28bf883) with the pinned version's lookups, illuminants and gamut
+/// compression: its values at the cells nearest a neutral, skin, a leaf, a sky, a red and a blue.
+/// Here rather than in `golden/`, whose Spektrafilm hasn't that function.
+@Test(.tags(.logic), arguments: ["kodak_portra_400", "fujifilm_velvia_100"])
+func athanorLUTMatchesPython(film: String) throws {
+    let expected: [String: [SIMD3<Double>]] = [
+        "kodak_portra_400": [
+            [1.0124745374988522, 0.9893015184945264, 1.0043900717845005],
+            [1.6323493170833534, 0.9359599316641163, 0.7216726002080315],
+            [0.9374299998296032, 1.332937654207013, 0.6736409024858426],
+            [0.6842387491884094, 0.8840198205272575, 1.4078889888758657],
+            [3.768604660157735, 0.3273929584487496, 0.3283403618114325],
+            [0.19673117469416898, 0.45252604435196586, 2.118279608550621],
+        ],
+        "fujifilm_velvia_100": [
+            [1.0145705615340586, 0.9883819146137413, 1.0036259756486643],
+            [1.7040550119470252, 0.9836480372167824, 0.7107057344583614],
+            [0.8897284485233721, 1.4813683075227566, 0.659139509313416],
+            [0.709510550094583, 0.7569844912560382, 1.378256962793829],
+            [4.198731527641287, 0.45219117569349904, 0.28524389377499587],
+            [0.20529613666343743, 0.21960063511321234, 2.0655459686002002],
+        ],
+    ]
+    let cells: [(Int, Int)] = [(90, 91), (73, 111), (83, 122), (107, 66), (34, 150), (132, 21)]
+    let (profile, tables) = (try Profile.load(film), try Tables.load())
+    let lut = reflectanceTCLUT(film: profile, parameters: Parameters(), tables: tables,
+                               reflectance: try Tables.loadSpectraLUT(.athanor), hanatos: try Tables.loadSpectraLUT())
+    let white = triToQuad(filmingWhite(film: profile, model: .athanor, tables: tables)) * 191
+    let neutral = cubicLookup(lut, size: 192, at: white)
+    for (cell, value) in zip(cells, try #require(expected[film])) {
+        let ratio = lut[cell.0 * 192 + cell.1] / neutral / value
+        let relative = (0..<3).map { abs(ratio[$0] - 1) }.max()!
+        expectParity(relative, below: 1e-6, "athanor2027 tc LUT max rel", case: "\(film) \(cell)")
+    }
+}
+
 /// The LUT each golden run actually used: gamut compression baked in.
 @Test(.tags(.parity), arguments: goldenCases.filter { $0.hasPrefix("chart") })
 func filmingLUTMatchesPython(caseName: String) throws {

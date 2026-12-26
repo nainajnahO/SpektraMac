@@ -128,6 +128,11 @@ final class PhotoModel {
     func controls(choosing film: String) -> Controls {
         savedDefaults(for: film) ?? controls.choosing(film: film, from: films)
     }
+    /// What the film menu's `film` sets the controls to: the film, unless it's this one already, with
+    /// `colourModel`.
+    func controls(choosing film: String, colourModel: ColourModel) -> Controls {
+        (film == controls.film ? controls : controls(choosing: film)).choosing(colourModel: colourModel)
+    }
     var filmName: String { films.first { $0.stock == controls.film }?.name ?? controls.film }
     var paperName: String { papers.first { $0.stock == controls.paper }?.name ?? controls.paper }
     var films: [ProfileInfo] { engine?.films ?? [] }
@@ -307,6 +312,7 @@ final class PhotoModel {
         // No value yet until it's first chosen.
         showsThumbnails = defaults.object(forKey: Self.showsThumbnailsKey) as? Bool ?? true
         startingExposure = MeteringMark(rawValue: defaults.integer(forKey: Self.startingExposureKey)) ?? .asShot
+        defaultColourModel = defaults.string(forKey: Self.defaultColourModelKey).flatMap(ColourModel.init(rawValue:)) ?? .hanatos
         let making = Task.detached(priority: .userInitiated) { try Engine() }
         makingEngine = making
         // None yet at the first launch.
@@ -387,6 +393,13 @@ final class PhotoModel {
         didSet { defaults.set(startingExposure.rawValue, forKey: Self.startingExposureKey) }
     }
     private static let startingExposureKey = "startingExposure"
+    /// The colour model the film menu offers each film with, and the other while Option is held,
+    /// which Settings chooses (#465). Photos keep the one they have until a film is chosen. In the
+    /// app's defaults: Hanatos 2025 until one's chosen.
+    var defaultColourModel = ColourModel.hanatos {
+        didSet { defaults.set(defaultColourModel.rawValue, forKey: Self.defaultColourModelKey) }
+    }
+    private static let defaultColourModelKey = "defaultColourModel"
 
     /// The exposure a photo metered as `metering` opens at (``startingExposure``).
     private func startingExposureEV(_ metering: MeteringReadings) -> Double {
@@ -1992,6 +2005,7 @@ final class PhotoModel {
         }
         var summary = [controls.scanFilm ? "\(filmName), scanned" : "\(filmName) printed on \(paperName)",
                        "\(exposureText) EV"]
+        if let model = controls.colourModel { summary.append("\(model.name) colours") }
         if let size = controls.filmSize { summary.append("\(size.name) film") }
         if controls.cameraDiffusion.active {
             summary.append(diffusion(controls.cameraDiffusion.filterFamily, controls.cameraDiffusion.strength, on: "lens"))
@@ -2047,7 +2061,9 @@ final class PhotoModel {
             controls.scanFilm ? "Film: \(filmName), scanned" : "Film: \(filmName), printed on \(paperName)",
             "Exposure: \(stops) EV",
             "Input and output: sRGB, encoded",
-        ]
+        ] + (controls.colourModel == .athanor
+            ? ["Colour engine: Athanor 2027 by Paulo Cunha Martins - Alchemy Color (https://github.com/alchemy-color/athanor), CC BY-SA 4.0."]
+            : [])
         Task {
             do {
                 let lut = try await engine.lut(controls: edit.controls, exposureEV: edit.exposureEV, size: Self.lutSize)
@@ -2218,12 +2234,12 @@ final class PhotoModel {
     }
 
     /// Forgets the film's saved defaults and returns the look, every control of it, to the app's
-    /// own. The exposure stays as it is, as when a film is chosen or a preset opened: it's the
+    /// own, with the colour model Settings chooses. The exposure stays as it is, as when a film is chosen or a preset opened: it's the
     /// photo's (#377). Undo brings the saved defaults back with the controls.
     func restoreFactoryDefaults() {
         setSavedDefaults(nil, for: controls.film)
         actionName = "Restore Factory Defaults"
-        controls = Controls().choosing(film: controls.film, from: films)
+        controls = Controls().choosing(film: controls.film, from: films).choosing(colourModel: defaultColourModel)
         actionName = nil
         // The defaults' undo, in the same step, has the name even if the controls were already these.
         undoManager?.setActionName("Restore Factory Defaults")

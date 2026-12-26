@@ -331,6 +331,35 @@ final class PhotoModelTests {
         #expect(!undoManager.canUndo && !undoManager.canRedo)
     }
 
+    /// The film menu sets a film with the colour model it's given, whatever the film's saved defaults
+    /// have, and the film the photo has already keeps its settings. The one Settings chooses, Hanatos
+    /// until then, is kept in the app's defaults, changes no photo, and is what Restore Factory
+    /// Defaults gives (#465).
+    @Test(.tags(.logic)) func filmsAreChosenWithAColourModel() async throws {
+        let model = try await openedModel()
+        #expect(model.defaultColourModel == .hanatos)
+        let before = model.controls
+        model.defaultColourModel = .athanor
+        #expect(defaults.string(forKey: "defaultColourModel") == "athanor2027")
+        #expect(model.controls == before)
+
+        model.controls.grainSize = 0.5
+        var same = model.controls
+        same.colourModel = .athanor
+        #expect(model.controls(choosing: same.film, colourModel: .athanor) == same)
+        #expect(model.controls(choosing: same.film, colourModel: .hanatos) == model.controls)
+
+        model.makeDefaultForFilm()
+        let film = model.controls.film
+        model.controls = model.controls(choosing: "kodak_gold_200", colourModel: .athanor)
+        #expect(model.controls.film == "kodak_gold_200" && model.controls.colourModel == .athanor)
+        #expect(model.controls(choosing: film, colourModel: .athanor) == same)
+
+        model.controls.colourModel = nil
+        model.restoreFactoryDefaults()
+        #expect(model.controls.colourModel == .athanor)
+    }
+
     /// A photo opens at the reading of the mark Settings chooses, As shot's 0 unless it's
     /// Centre-weighted, which the app's defaults keep, and the Exposure group's Reset puts it back
     /// there (#363).
@@ -486,6 +515,10 @@ final class PhotoModelTests {
         model.controls = model.controls.choosing(filmSize: .sixBySeven)
         #expect(model.editRecord.summary.contains(" · \(stops) EV · 6×7 cm film · \(lens) · "))
         model.controls = model.controls.choosing(filmSize: .thirtyFive)
+        // So is a colour model other than Hanatos.
+        model.controls = model.controls.choosing(colourModel: .athanor)
+        #expect(model.editRecord.summary.contains(" · \(stops) EV · Athanor 2027 colours · \(lens) · "))
+        model.controls = model.controls.choosing(colourModel: .hanatos)
 
         // Scanned, the print's own adjustments are left out.
         model.controls.scanFilm = true

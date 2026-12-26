@@ -34,7 +34,7 @@ fi
 
 echo "== Bundled data: $ref against Resources/"
 # tables.json names the commit it came from, which differs whenever the data don't.
-if diff -rq -x tables.json "$resources" "$work/Resources" &&
+if diff -rq -x tables.json -x athanor2027_reflectance_xy_tc.npy "$resources" "$work/Resources" &&
     diff -q <(grep -v '"spektrafilmCommit"' "$resources/tables.json") \
         <(grep -v '"spektrafilmCommit"' "$work/Resources/tables.json") > /dev/null; then
     echo "identical"

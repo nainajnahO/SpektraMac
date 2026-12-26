@@ -255,12 +255,28 @@ The film stock (see [Films and papers](#films-and-papers)). Choosing a film also
 
 Otherwise the settings stay as they are.
 
+Each film in the menu has its colour engine beside it (see [Colour engine](#colour-engine)): the one you choose in
+**SpektraMac › Settings…** (⌘,). Hold ⌥ while the menu is open to see the photo with the other one, and let go to go
+back, as often as you like. A click chooses the film with the engine shown.
+
 ### Size
 
 The size of the film in the camera: 35 mm (the standard), 6×7 cm or 4×5 in. The photo is as if taken on all of it,
 cropped or not. A larger film is enlarged less for the same photo, so its grain is finer, fine detail crisper, and the
 glow of halation and the diffusion filters smaller. The colours stay the film's. The difference is mostly in the
 detail: zoom in to see it.
+
+### Colour engine
+
+How the app works out the light the film sees. A photo keeps only red, green and blue, and a film responds to the whole
+spectrum, so the app has to fill in the rest:
+
+- **Hanatos 2025** (the standard) takes the smoothest light that gives the photo's colour.
+- **Athanor 2027** takes the colours of real things, such as skin, leaves and dyes, from measurements.
+
+Greys are the same with both. Colours differ a little, more in some photos than in others, so compare the two on yours.
+Each photo keeps the engine it has; to change it, choose its film again with the other one shown. **Colour engine** in
+**SpektraMac › Settings…** (⌘,) chooses the one the Film menu offers, and changes no photo.
 
 ### Development
 
@@ -538,4 +554,5 @@ Supra Endura and Ultra Endura.
 **Print films** (for motion picture negatives): Kodak Vision 2383 and Kodak Vision Premier 2393, and for
 black-and-white ones Kodak Print Film 2302.
 
-The film and paper data are by Andrea Volpato, from Spektrafilm, under CC BY-SA 4.0.
+The film and paper data are by Andrea Volpato, from Spektrafilm, under CC BY-SA 4.0. The Athanor 2027 colour engine's
+data is by Paulo Cunha Martins – Alchemy Color, under CC BY-SA 4.0.

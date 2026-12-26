@@ -88,6 +88,7 @@ public struct Parameters: Codable, Sendable, Equatable {
 
 extension Parameters {
     public struct Settings: Codable, Sendable, Equatable {
+        public var rgbToRawMethod = ColourModel.hanatos
         public var applyHanatos2025AdaptationWindow = true
         public var neutralPrintFiltersFromDatabase = true
     }
