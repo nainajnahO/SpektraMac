@@ -75,6 +75,15 @@ struct AppCommands: Commands {
         CommandGroup(replacing: .help) {
             Link("SpektraMac Help", destination: URL(string: "https://github.com/nainajnahO/SpektraMac/blob/main/docs/guide.md")!)
                 .keyboardShortcut("?", modifiers: .command)
+                // Launched by the UI tests, an alert names the page rather than the browser opening it:
+                // nobody is there to close it (#406).
+                .transformEnvironment(\.openURL) { openURL in
+                    guard AppDelegate.isUITesting else { return }
+                    openURL = OpenURLAction { url in
+                        model.failure = PhotoModel.Failure(title: "SpektraMac Help", message: url.absoluteString)
+                        return .handled
+                    }
+                }
         }
         CommandMenu("Image") {
             ImageItems(model: model)
