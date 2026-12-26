@@ -169,7 +169,8 @@ extension PhotoModelTests {
             #expect(drag.renders.isEmpty, "\(drag.renders)")
             // So are the tapes and the pickers.
             let turn = try await evaluations { model.straighten(to: 5) } until: { _ in true }
-            #expect(turn.tapes >= 1, "\(turn)")
+            // One tape on each side, in the ink that shows: drawing the other too made a turn miss frames (#430).
+            #expect(turn.tapes == 2, "\(turn)")
             let shape = try await evaluations { model.chooseCropShape(.square) } until: { _ in true }
             #expect(shape.pickers >= 1, "\(shape)")
         }
@@ -303,7 +304,7 @@ extension PhotoModelTests {
             var copy: Int { views["CopiesFinishedPhoto", default: 0] }
             var crop: Int { views["ContentView.CropToggle", default: 0] }
 
-            /// Crop mode's straightening tapes, two on each side, one in each ink.
+            /// Crop mode's straightening tapes, one on each side, and both inks' while they fade.
             var tapes: Int { views["StraighteningRuler.Tape", default: 0] }
 
             /// Crop mode's pickers: what a drag moves, and the shapes.

@@ -220,9 +220,10 @@ struct CropOverlay: View, Animatable {
                         // (``SliderElement``): its value is how far it is from its own side of the
                         // photo, and it steps a hundredth of the photo's side, inwards to increment.
                         // An element with SwiftUI's adjustable action had no role, which the
-                        // accessibility audit failed.
+                        // accessibility audit failed. Not while the pointer drags the frame or turns the
+                        // photo: moving the four views was a seventh of each step's work (#430).
                         .background {
-                            if let edge = handle.edge {
+                            if start == nil, !showsFineGrid, let edge = handle.edge {
                                 // Across the photo for the left and right edges, down it for the others.
                                 let side = Double(handle.unit.y == 0.5 ? whole.width : whole.height)
                                 let distance = Double(distance(of: handle))

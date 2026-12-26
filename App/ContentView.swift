@@ -1266,11 +1266,13 @@ private struct StraighteningRuler: View {
         // primary tape's angle, a field.
         ZStack(alignment: .topLeading) {
             Group {
-                // Both, one faded in over the other as the photo under it turns bright or dark.
-                Tape(side: side, height: height, angle: angle, ink: .white, shadow: .black.opacity(0.6))
-                    .opacity(isOnBright ? 0 : 1)
-                Tape(side: side, height: height, angle: angle, ink: .black, shadow: .white.opacity(0.7))
-                    .opacity(isOnBright ? 1 : 0)
+                // One faded in over the other as the photo under it turns bright or dark, and then alone:
+                // both there, one of them out of sight, each step of a turn drew the two of them (#430).
+                if isOnBright {
+                    Tape(side: side, height: height, angle: angle, ink: .black, shadow: .white.opacity(0.7))
+                } else {
+                    Tape(side: side, height: height, angle: angle, ink: .white, shadow: .black.opacity(0.6))
+                }
                 Needle(side: side)
                     .shadow(color: isOnBright ? .white.opacity(0.7) : .black.opacity(0.6), radius: 1)
             }
@@ -1485,13 +1487,29 @@ private struct StraighteningRuler: View {
     /// turned at each digit so Esc kept what was typed, and a point was refused where the region
     /// writes a comma. Foundation's angle format (`Measurement<UnitAngle>.FormatStyle`) writes the
     /// degree sign but reads nothing back.
-    private func reading(_ degrees: String) -> some View {
+    ///
+    /// While a drag or scroll of a tape turns the photo, a text in the field's place: macOS lays the
+    /// window out again for each angle a field shows, a quarter of a turn's work (#430).
+    @ViewBuilder private func reading(_ degrees: String) -> some View {
         let isTyped = focus.wrappedValue == .cropAngle(side)
+        let font = Font.system(size: 13, weight: .semibold, design: .monospaced)
+        if model.isStraightening, !isTyped {
+            Text(degrees)
+                .font(font)
+                .foregroundStyle(.yellow)
+                .frame(width: Self.readingWidth, alignment: side == .leading ? .trailing : .leading)
+                .accessibilityHidden(true)
+        } else {
+            angleField(degrees, isTyped: isTyped)
+                .font(font)
+        }
+    }
+
+    private func angleField(_ degrees: String, isTyped: Bool) -> some View {
         // No prompt: macOS shows the field's title for none.
-        return TextField("Angle", text: Binding { isTyped ? typedAngle : degrees } set: { typedAngle = $0 },
-                         prompt: Text(verbatim: ""))
+        TextField("Angle", text: Binding { isTyped ? typedAngle : degrees } set: { typedAngle = $0 },
+                  prompt: Text(verbatim: ""))
             .textFieldStyle(.plain)
-            .font(.system(size: 13, weight: .semibold, design: .monospaced))
             // Its own colour: left, a field draws its text greyed out.
             .foregroundStyle(.yellow)
             .multilineTextAlignment(side == .leading ? .trailing : .leading)
