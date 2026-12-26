@@ -226,7 +226,7 @@ A change can look wrong without failing a test, so the app's tests also draw eac
 mode, and compare each picture, pixel for pixel, with the one approved for it in `AppTests/Approved`
 ([`AppTests/PictureTests.swift`](AppTests/PictureTests.swift)): the window with no photo, with a photo, and in crop
 mode; the settings panel on each tab, and on the Camera tab with Differentiate Without Colour; the strip with three
-photos; the Log window; and the Settings window. They take about 25 seconds. A point's change of padding fails them,
+photos; the Log window; the Settings window; and the film's help. They take about 25 seconds. A point's change of padding fails them,
 and so does a change to the simulation that shows in their photos, which are generated gradients.
 
 Each view is drawn off-screen, on its own, with its appearance set on it, so the pictures are the same whatever your

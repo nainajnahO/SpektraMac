@@ -20,15 +20,12 @@ struct SettingsPanel: View {
     @State private var showsFilmTimes = false
     @State private var showsPrintTimes = false
 
-    private static let filmHelp = """
-        The film, and the colour engine that works out the light it sees from the photo's colours.
-
-        Hanatos 2025 takes the smoothest light that fits.
-
-        Athanor 2027 goes by measurements of real things, such as skin and leaves.
-
-        Hold ⌥ in the menu for the other engine.
-        """
+    /// The film's, and its colour engines', as the menu's badges name them.
+    static let filmHelp = Help(
+        "The film, and the colour engine that works out the light it sees from the photo's colours.",
+        points: [(ColourModel.hanatos.name, "Takes the smoothest light that fits."),
+                 (ColourModel.athanor.name, "Goes by measurements of real things, such as skin and leaves.")],
+        closing: "Hold **⌥** in the menu for the other engine.")
 
     var body: some View {
         @Bindable var model = model
@@ -55,7 +52,7 @@ struct SettingsPanel: View {
                               note: { ($0.colourModel ?? .hanatos).name },
                               hint: { "Hold ⌥ for \(model.colourModel.other.name)" })
                     ChoiceRow(title: "Size",
-                              help: "The size of the film in the camera. On a larger one the grain is finer and the glow around bright light smaller.",
+                              help: Help("The size of the film in the camera. On a larger one the grain is finer and the glow around bright light smaller."),
                               sections: [.init(heading: nil, choices: FilmSize.allCases.map { ($0.name, $0) })],
                               selection: Binding(get: { model.controls.filmSize ?? .thirtyFive },
                                                  set: { model.controls = model.controls.choosing(filmSize: $0) }),
@@ -360,7 +357,7 @@ private struct CircleToggleStyle: ToggleStyle {
 private struct ChoiceRow<Value: Hashable>: View {
     let title: String
     /// What it's for, on a button beside the title.
-    var help: String?
+    var help: Help?
     let sections: [ChoiceMenu<Value>.Section]
     @Binding var selection: Value
     @Binding var controls: Controls
@@ -391,11 +388,61 @@ private struct ChoiceRow<Value: Hashable>: View {
     }
 }
 
+/// What a row is for: a text, and under it what each of the things it names is, and a last line.
+struct Help {
+    let text: String
+    let points: [(name: String, about: String)]
+    /// With Markdown's bold.
+    let closing: String?
+
+    init(_ text: String, points: [(name: String, about: String)] = [], closing: String? = nil) {
+        self.text = text
+        self.points = points
+        self.closing = closing
+    }
+
+    /// All of it, for a help tag.
+    var plain: String {
+        ([text] + points.map { "\($0.name): \($0.about)" } + [closing?.replacing("**", with: "")].compactMap(\.self)).joined(separator: "\n\n")
+    }
+}
+
+/// A row's help in its popover, each point's name in a capsule, as a menu's badge.
+struct HelpText: View {
+    let help: Help
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(help.text)
+            ForEach(help.points, id: \.name) { point in
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(point.name)
+                        .font(.caption.weight(.semibold))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 2)
+                        .background(.quaternary, in: .capsule)
+                    Text(point.about)
+                        .foregroundStyle(.secondary)
+                        // Under the name in the capsule.
+                        .padding(.leading, 8)
+                }
+                .accessibilityElement(children: .combine)
+            }
+            if let closing = help.closing {
+                Text(LocalizedStringKey(closing))
+            }
+        }
+        .frame(width: 220, alignment: .leading)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding()
+    }
+}
+
 /// A row's help on a button of its own beside its title: a help tag on hover and a popover on a click.
 private struct HelpButton: View {
     /// The row's title.
     let about: String
-    let help: String
+    let help: Help
     @State private var showsHelp = false
 
     var body: some View {
@@ -406,12 +453,9 @@ private struct HelpButton: View {
         }
         .buttonStyle(.borderless)
         .accessibilityLabel("About \(about.lowercased())")
-        .help(help)
+        .help(help.plain)
         .popover(isPresented: $showsHelp) {
-            Text(help)
-                .frame(width: 220, alignment: .leading)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding()
+            HelpText(help: help)
         }
     }
 }
@@ -446,7 +490,7 @@ private struct DevelopmentRow: View {
                             // The time's button says it.
                             .accessibilityHidden(true)
                         HelpButton(about: "Development",
-                                   help: "How long it's developed for, from the times its curves were measured at. Longer gives more contrast.")
+                                   help: Help("How long it's developed for, from the times its curves were measured at. Longer gives more contrast."))
                     }
                     Button {
                         withAnimation(.snappy) { toggleTimes() }
