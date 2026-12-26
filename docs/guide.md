@@ -251,13 +251,13 @@ The film stock (see [Films and papers](#films-and-papers)). Choosing a film also
 - **Show:** switches to **Film** for a slide, and to **Print** for a negative.
 - **Development:** goes back to the film's standard time (see below).
 - **Saved defaults:** if you've saved defaults for the film (see
-  [Presets and film defaults](#presets-and-film-defaults)), every setting becomes those defaults.
+  [Presets and film defaults](#presets-and-film-defaults)), every setting but the colour engine becomes those defaults.
 
 Otherwise the settings stay as they are.
 
-Each film in the menu has its colour engine beside it (see [Colour engine](#colour-engine)): the one you choose in
-**SpektraMac › Settings…** (⌘,). Hold ⌥ while the menu is open to see the photo with the other one, and let go to go
-back, as often as you like. A click chooses the film with the engine shown.
+Each film in the menu has the photo's colour engine beside it (see [Colour engine](#colour-engine)). Hold ⌥ while the
+menu is open to see the photo with the other one, and let go to go back, as often as you like. A click chooses the film
+with the engine shown. The menu's last line says which engine ⌥ is for.
 
 ### Size
 
@@ -275,8 +275,8 @@ spectrum, so the app has to fill in the rest:
 - **Athanor 2027** takes the colours of real things, such as skin, leaves and dyes, from measurements.
 
 Greys are the same with both. Colours differ a little, more in some photos than in others, so compare the two on yours.
-Each photo keeps the engine it has; to change it, choose its film again with the other one shown. **Colour engine** in
-**SpektraMac › Settings…** (⌘,) chooses the one the Film menu offers, and changes no photo.
+To change a photo's engine, hold ⌥ in the Film menu and click its film. A photo opened for the first time has the
+engine of the one before it, as it has the rest of its look.
 
 ### Development
 

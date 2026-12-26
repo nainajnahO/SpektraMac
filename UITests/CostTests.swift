@@ -82,7 +82,7 @@ extension SpektraMacUITests {
             showTab(.film)
             Thread.sleep(forTimeInterval: 2)
             startMeasuring()
-            chooseColourModel(other: step.isMultiple(of: 2))
+            chooseOtherColourModel()
         }
     }
 

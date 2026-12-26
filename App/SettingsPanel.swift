@@ -39,12 +39,12 @@ struct SettingsPanel: View {
                     }
                     DiffusionGroup(title: "Lens diffusion", adjustment: .cameraDiffusion, filter: \.cameraDiffusion)
                 case .film:
-                    let choosing = { model.controls(choosing: $0, colourModel: model.defaultColourModel) }
-                    ChoiceRow(title: "Film", sections: stockSections(model.films),
-                              selection: Binding(get: { model.film }, set: { model.controls = choosing($0) }),
-                              controls: $model.controls, choosing: choosing,
-                              withOption: { model.controls(choosing: $0, colourModel: model.defaultColourModel.other) },
-                              note: { ($0.colourModel ?? .hanatos).name })
+                    ChoiceRow(title: "Film", sections: stockSections(model.films), selection: $model.film,
+                              controls: $model.controls, choosing: model.controls(choosing:),
+                              withOption: model.controlsWithOtherColourModel(choosing:),
+                              note: { ($0.colourModel ?? .hanatos).name },
+                              hint: { "Hold ⌥ for \(model.colourModel.other.name)" })
+                    .help("The film, and the colour engine that works out the light it sees from the photo's colours. Hanatos 2025 takes the smoothest light that fits; Athanor 2027 goes by measurements of real things, such as skin and leaves. Hold ⌥ in the menu for the other one.")
                     ChoiceRow(title: "Size",
                               sections: [.init(heading: nil, choices: FilmSize.allCases.map { ($0.name, $0) })],
                               selection: Binding(get: { model.controls.filmSize ?? .thirtyFive },
@@ -355,10 +355,11 @@ private struct ChoiceRow<Value: Hashable>: View {
     @Binding var controls: Controls
     /// What choosing a value sets the controls to.
     let choosing: (Value) -> Controls
-    /// What choosing it with Option held sets them to instead, and what the menu notes of either
-    /// beside its name (``ChoiceMenu``).
+    /// What choosing it with Option held sets them to instead, what the menu notes of either beside
+    /// its name, and what it says of Option (``ChoiceMenu``).
     var withOption: ((Value) -> Controls)?
     var note: ((Controls) -> String)?
+    var hint: (() -> String)?
 
     var body: some View {
         HStack {
@@ -367,7 +368,7 @@ private struct ChoiceRow<Value: Hashable>: View {
                 .accessibilityHidden(true)
             Spacer(minLength: 8)
             ChoiceMenu(sections: sections, selection: $selection, controls: $controls, choosing: choosing,
-                       withOption: withOption, note: note)
+                       withOption: withOption, note: note, hint: hint)
                 .layoutPriority(1)
                 .accessibilityLabel(title)
         }
@@ -494,7 +495,9 @@ private func stockSections(_ stocks: [ProfileInfo]) -> [ChoiceMenu<String>.Secti
 /// look, nearest the current one first (``PhotoModel/preload(_:)``), so the pointer finds it ready.
 /// `note` is what each item says of its choice, in a badge. With Option held, a choice can be
 /// another: `withOption` says what. Not AppKit's alternate items (`isAlternate`): as Option swaps
-/// those, the menu drops its highlight until the pointer moves, and the photo with it.
+/// those, the menu drops its highlight until the pointer moves, and the photo with it. `hint`, which
+/// says so, is under the choices: the menu opens with the current one over the button, which can
+/// leave the first ones out of sight.
 /// AppKit's pop-up button: SwiftUI's menus don't say which item is highlighted, and an
 /// `NSMenuDelegate` is told.
 private struct ChoiceMenu<Value: Hashable>: NSViewRepresentable {
@@ -512,6 +515,7 @@ private struct ChoiceMenu<Value: Hashable>: NSViewRepresentable {
     let choosing: (Value) -> Controls
     var withOption: ((Value) -> Controls)?
     var note: ((Controls) -> String)?
+    var hint: (() -> String)?
 
     func makeNSView(context: Context) -> NSPopUpButton {
         let button = NSPopUpButton(frame: .zero, pullsDown: false)
@@ -574,6 +578,10 @@ private struct ChoiceMenu<Value: Hashable>: NSViewRepresentable {
                 menu.addItem(item)
             }
         }
+        if let hint {
+            menu.addItem(.separator())
+            menu.addItem(.sectionHeader(title: hint()))
+        }
         return menu
     }
 
@@ -603,13 +611,13 @@ private struct ChoiceMenu<Value: Hashable>: NSViewRepresentable {
 
         /// The controls to choose from, while the menu is open: those it opened with, or those
         /// of a photo that has opened under it since, as that one opened. The first photo's
-        /// would put its look on the second.
-        private func controlsToChooseFrom() -> Controls? {
+        /// would put its look on the second. The notes are then the second's too.
+        private func controlsToChooseFrom(in menu: NSMenu) -> Controls? {
             guard opened != nil else { return nil }
             if photo != parent.model.photo?.id {
                 photo = parent.model.photo?.id
                 opened = parent.controls
-                readNotes()
+                readNotes(in: menu)
             }
             return opened
         }
@@ -618,19 +626,22 @@ private struct ChoiceMenu<Value: Hashable>: NSViewRepresentable {
         /// as those of the choice shown.
         private var notes: [(plain: String, withOption: String)] = []
 
-        private func readNotes() {
+        private func readNotes(in menu: NSMenu) {
+            if let hint = parent.hint {
+                menu.items.last?.title = hint()
+            }
             guard let note = parent.note else { return }
             notes = values.map { value in
                 let plain = note(parent.choosing(value))
                 return (plain, parent.withOption.map { note($0(value)) } ?? plain)
             }
+            showNotes(in: menu)
         }
 
         func menuNeedsUpdate(_ menu: NSMenu) {
             guard !isOpen else { return }
             isOptionHeld = NSEvent.modifierFlags.contains(.option)
-            readNotes()
-            showNotes(in: menu)
+            readNotes(in: menu)
         }
 
         private func showNotes(in menu: NSMenu) {
@@ -643,7 +654,7 @@ private struct ChoiceMenu<Value: Hashable>: NSViewRepresentable {
         @objc private func followOption(_ timer: Timer) {
             let menu = timer.userInfo as! NSMenu
             let isHeld = NSEvent.modifierFlags.contains(.option)
-            guard isHeld != isOptionHeld, let opened = controlsToChooseFrom() else { return }
+            guard let opened = controlsToChooseFrom(in: menu), isHeld != isOptionHeld else { return }
             isOptionHeld = isHeld
             showNotes(in: menu)
             show(highlighted, from: opened)
@@ -671,7 +682,7 @@ private struct ChoiceMenu<Value: Hashable>: NSViewRepresentable {
         }
 
         func menu(_ menu: NSMenu, willHighlight item: NSMenuItem?) {
-            guard let opened = controlsToChooseFrom() else { return }
+            guard let opened = controlsToChooseFrom(in: menu) else { return }
             highlighted = item?.representedObject as? Value
             show(highlighted, from: opened)
         }
@@ -686,7 +697,7 @@ private struct ChoiceMenu<Value: Hashable>: NSViewRepresentable {
             optionTimer = nil
             // The pop-up sends its action as the menu closes: settle once both have run.
             DispatchQueue.main.async { [self] in
-                guard let opened = controlsToChooseFrom() else { return }
+                guard let opened = controlsToChooseFrom(in: menu) else { return }
                 self.opened = nil
                 show(chosen, from: opened)
                 isOptionHeld = false
@@ -698,14 +709,13 @@ private struct ChoiceMenu<Value: Hashable>: NSViewRepresentable {
             }
         }
 
-        /// The controls the menu opened with, `value` chosen from them: unless it's theirs, but in a
-        /// menu with another choice for each value, whose own may differ from theirs.
+        /// The controls the menu opened with, `value` chosen from them unless it's theirs.
         private func show(_ value: Value?, from opened: Controls) {
             parent.controls = opened
             guard let value else { return }
             if isOptionHeld, let controls = parent.withOption?(value) {
                 parent.controls = controls
-            } else if value != parent.selection || parent.withOption != nil {
+            } else if value != parent.selection {
                 parent.selection = value
             }
         }
@@ -787,8 +797,8 @@ struct ExposureStrip: View {
     }
 }
 
-/// SpektraMac › Settings…: where a photo opens (#363), and the colour model films are chosen with
-/// (#465). The look and the exposure are in the main window's settings, beside the photo.
+/// SpektraMac › Settings…: where a photo opens (#363). The look and the exposure are in the main
+/// window's settings, beside the photo.
 struct SettingsWindow: View {
     @Environment(PhotoModel.self) private var model
 
@@ -806,17 +816,6 @@ struct SettingsWindow: View {
                 // In the primary colour: the footer's secondary falls short of the audit's contrast in
                 // light mode, as the Log's times did (#341).
                 Text("The exposure a photo starts at, the first time it opens: the camera's own, or the reading of a film camera's meter. The Exposure reset arrow goes back to it.")
-                    .foregroundStyle(.primary)
-            }
-            Section {
-                Picker("Colour engine", selection: $model.defaultColourModel) {
-                    ForEach(ColourModel.allCases, id: \.self) { colourModel in
-                        Text(colourModel.name).tag(colourModel)
-                    }
-                }
-                .pickerStyle(.radioGroup)
-            } footer: {
-                Text("The colour engine the Film menu offers each film with. Hold Option (⌥) in the menu for the other one. Photos keep the engine they have.")
                     .foregroundStyle(.primary)
             }
         }

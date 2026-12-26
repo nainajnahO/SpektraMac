@@ -331,33 +331,29 @@ final class PhotoModelTests {
         #expect(!undoManager.canUndo && !undoManager.canRedo)
     }
 
-    /// The film menu sets a film with the colour model it's given, whatever the film's saved defaults
-    /// have, and the film the photo has already keeps its settings. The one Settings chooses, Hanatos
-    /// until then, is kept in the app's defaults, changes no photo, and is what Restore Factory
-    /// Defaults gives (#465).
-    @Test(.tags(.logic)) func filmsAreChosenWithAColourModel() async throws {
+    /// A film is chosen with the colour model the photo has, whatever the film's saved defaults have,
+    /// or with Option held the other one, which leaves the settings of the film the photo has already.
+    /// Restore Factory Defaults goes back to Hanatos (#465).
+    @Test(.tags(.logic)) func choosingAFilmKeepsTheColourModel() async throws {
         let model = try await openedModel()
-        #expect(model.defaultColourModel == .hanatos)
-        let before = model.controls
-        model.defaultColourModel = .athanor
-        #expect(defaults.string(forKey: "defaultColourModel") == "athanor2027")
-        #expect(model.controls == before)
-
-        model.controls.grainSize = 0.5
-        var same = model.controls
-        same.colourModel = .athanor
-        #expect(model.controls(choosing: same.film, colourModel: .athanor) == same)
-        #expect(model.controls(choosing: same.film, colourModel: .hanatos) == model.controls)
-
-        model.makeDefaultForFilm()
         let film = model.controls.film
-        model.controls = model.controls(choosing: "kodak_gold_200", colourModel: .athanor)
-        #expect(model.controls.film == "kodak_gold_200" && model.controls.colourModel == .athanor)
-        #expect(model.controls(choosing: film, colourModel: .athanor) == same)
+        model.controls.grainSize = 0.5
+        model.makeDefaultForFilm()
+        model.controls.grainSize = 0.8
+        var other = model.controls
+        other.colourModel = .athanor
+        #expect(model.controlsWithOtherColourModel(choosing: film) == other)
 
-        model.controls.colourModel = nil
-        model.restoreFactoryDefaults()
+        model.controls = other
+        #expect(model.controlsWithOtherColourModel(choosing: film).colourModel == nil)
+        #expect(model.controlsWithOtherColourModel(choosing: "kodak_gold_200").colourModel == nil)
+        model.film = "kodak_gold_200"
         #expect(model.controls.colourModel == .athanor)
+        model.film = film
+        #expect(model.controls.grainSize == 0.5 && model.controls.colourModel == .athanor)
+
+        model.restoreFactoryDefaults()
+        #expect(model.controls.colourModel == nil)
     }
 
     /// A photo opens at the reading of the mark Settings chooses, As shot's 0 unless it's

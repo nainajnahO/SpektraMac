@@ -92,9 +92,10 @@ final class SpektraMacUITests: XCTestCase {
 
     // MARK: Colour model
 
-    /// The Film menu names each film's colour model, the one Settings chooses, and shows the photo with
+    /// The Film menu names the colour model the photo has beside each film, and shows the photo with
     /// it. Option held names and shows the other, as often as it's pressed, and a click then chooses
-    /// it. Closed without a choice, the menu leaves the photo as it was (#465).
+    /// it: the menu opens with that one next. Closed without a choice, the menu leaves the photo as it
+    /// was (#465).
     @MainActor func testOptionShowsTheOtherColourModel() throws {
         try launch()
         defer { quit() }
@@ -107,6 +108,7 @@ final class SpektraMacUITests: XCTestCase {
         let (hanatos, athanor) = (app.menuItems["Kodak Portra 160, Hanatos 2025"], app.menuItems["Kodak Portra 160, Athanor 2027"])
         film.click()
         XCTAssert(hanatos.waitForExistence(timeout: 5), "the film with its colour model")
+        XCTAssert(app.menuItems["Hold ⌥ for Athanor 2027"].exists, "what Option does")
         let row = hanatos.frame
         hanatos.hover()
         Thread.sleep(forTimeInterval: 3)
@@ -134,23 +136,21 @@ final class SpektraMacUITests: XCTestCase {
         XCTAssertEqual(film.value as? String, "Kodak Portra 160")
         XCTAssertEqual(try pixels(of: window, in: canvas), other, "the photo as chosen")
 
-        // The menu still offers the one Settings chooses, also for the film the photo has.
+        // The menu now names the one chosen, and Option shows the one before.
         film.click()
-        hanatos.hover()
+        XCTAssert(athanor.waitForExistence(timeout: 5), "the colour model chosen, as the menu opens again")
+        XCTAssert(app.menuItems["Hold ⌥ for Hanatos 2025"].exists, "what Option does now")
+        athanor.hover()
         Thread.sleep(forTimeInterval: 1)
-        XCTAssertEqual(try pixels(of: window, in: canvas), plain, "the same film with Settings' colour model")
+        XCTAssertEqual(try pixels(of: window, in: canvas), other, "the photo with the colour model chosen")
+        XCUIElement.perform(withKeyModifiers: .option) {
+            Thread.sleep(forTimeInterval: 1)
+            XCTAssert(hanatos.exists, "the colour model before, with Option held")
+            XCTAssertEqual(try? pixels(of: window, in: canvas), plain, "the photo with the colour model before")
+        }
         app.typeKey(.escape, modifierFlags: [])
         Thread.sleep(forTimeInterval: 1)
         XCTAssertEqual(try pixels(of: window, in: canvas), other, "the photo once the menu is closed")
-
-        app.typeKey(",", modifierFlags: .command)
-        let athanorButton = app.radioButtons["Athanor 2027"]
-        XCTAssert(athanorButton.waitForExistence(timeout: 5), "the colour engine in the Settings window")
-        athanorButton.click()
-        app.typeKey("w", modifierFlags: .command)
-        film.click()
-        XCTAssert(athanor.waitForExistence(timeout: 5), "the film with the colour model chosen in Settings")
-        app.typeKey(.escape, modifierFlags: [])
     }
 
     // MARK: Black-and-white film
@@ -1946,13 +1946,12 @@ final class SpektraMacUITests: XCTestCase {
         app.menuItems.matching(NSPredicate(format: "title BEGINSWITH %@", film + ", ")).firstMatch.click()
     }
 
-    /// The film the photo has already, with the colour model Settings chooses or, with Option held, the other.
-    @MainActor func chooseColourModel(other: Bool) {
+    /// The film the photo has already, with the other colour model.
+    @MainActor func chooseOtherColourModel() {
         let film = app.popUpButtons["Film"]
         let name = film.value as? String ?? ""
         film.click()
         let item = app.menuItems.matching(NSPredicate(format: "title BEGINSWITH %@", name + ", ")).firstMatch
-        guard other else { return item.click() }
         XCUIElement.perform(withKeyModifiers: .option) { item.click() }
     }
 

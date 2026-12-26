@@ -251,16 +251,6 @@ extension PhotoModelTests {
             #expect(choice.renders.isEmpty, "\(choice.renders)")
         }
 
-        /// Choosing the colour model films are offered with, in the Settings window: it changes no
-        /// photo either, so it evaluates only the settings and renders nothing (#465).
-        @Test(.tags(.logic)) func defaultColourModel() async throws {
-            try await open(1)
-            let choice = try await evaluations { model.defaultColourModel = .athanor } until: { _ in true }
-            #expect(!choice.menus && choice.window == 0 && choice.toolbar == 0 && choice.strip == 0, "\(choice)")
-            #expect(choice.isAtMost((window: 0, toolbar: 0, settings: 1, strip: 0)), "\(choice)")
-            #expect(choice.renders.isEmpty, "\(choice.renders)")
-        }
-
         /// The other colour model, as the film menu sets it: as another size of film.
         @Test(.tags(.logic)) func colourModel() async throws {
             try await open(2)

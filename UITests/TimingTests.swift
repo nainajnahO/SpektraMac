@@ -78,7 +78,7 @@ extension SpektraMacUITests {
             waitTillDone()
             Thread.sleep(forTimeInterval: 1)
         }) {
-            chooseColourModel(other: step.isMultiple(of: 2))
+            chooseOtherColourModel()
             waitTillDone()
         }
     }
