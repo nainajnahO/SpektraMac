@@ -148,7 +148,7 @@ extension SpektraMacUITests {
         defer { quit() }
         // Its first icon moves as the Dock changes size.
         let dockIcon = XCUIApplication(bundleIdentifier: "com.apple.dock").dockItems.firstMatch
-        Thread.sleep(forTimeInterval: 3)
+        Thread.sleep(forTimeInterval: 5)
         let process = try XCTUnwrap(launchedProcess(), "the app's process")
         let iconFrame = dockIcon.frame
         let (start, before, gpuTimeBefore) = (Date.now, try usage(of: process), gpuTime(of: process))
@@ -178,7 +178,7 @@ extension SpektraMacUITests {
         try launch()
         defer { quit() }
         showTab(.camera)
-        Thread.sleep(forTimeInterval: 3)
+        Thread.sleep(forTimeInterval: 5)
         let process = try XCTUnwrap(launchedProcess(), "the app's process")
         dragExposure(from: 0.5, to: 0.52)
         Thread.sleep(forTimeInterval: 0.5)
@@ -201,7 +201,7 @@ extension SpektraMacUITests {
         defer { quit() }
         before()
         // The first render, the strips and the thumbnails, before the first iteration.
-        Thread.sleep(forTimeInterval: 3)
+        Thread.sleep(forTimeInterval: 5)
         let process = try XCTUnwrap(launchedProcess(), "the app's process")
         let options = XCTMeasureOptions()
         if manually {

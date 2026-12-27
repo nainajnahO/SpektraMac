@@ -40,6 +40,8 @@ extension SpektraMacUITests {
         defer { quit() }
         showTab(.camera)
         waitTillDone()
+        // The strips and the thumbnail, before the first step.
+        Thread.sleep(forTimeInterval: 2)
         let strip = panel.sliders["Exposure"]
         try measureTime(of: "Preview") {
             strip.coordinate(withNormalizedOffset: CGVector(dx: 0.4 + 0.04 * Double(step), dy: 0.5)).click()

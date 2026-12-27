@@ -71,7 +71,7 @@ final class SpektraMacUITests: XCTestCase {
         defer { quit() }
         showTab(.film)
         let size = app.popUpButtons["Size"]
-        XCTAssert(size.waitForExistence(timeout: 5), "Size on the Film tab")
+        XCTAssert(size.appears(within: 5), "Size on the Film tab")
         XCTAssertEqual(size.value as? String, "35 mm")
         size.click()
         XCTAssertEqual(size.menuItems.allElementsBoundByIndex.map(\.title), ["35 mm", "6×7 cm", "4×5 in"])
@@ -167,15 +167,15 @@ final class SpektraMacUITests: XCTestCase {
         defer { quit() }
         showTab(.film)
         choose(film: "Kodak Double-X Negative Film 5222")
-        XCTAssert(panel.buttons["Development"].waitForExistence(timeout: 5), "Development on Double-X")
-        XCTAssertFalse(panel.sliders["Saturation"].exists, "Saturation on Double-X")
+        XCTAssert(panel.buttons["Development"].appears(within: 5), "Development on Double-X")
+        XCTAssert(panel.sliders["Saturation"].goesAway(within: 5), "Saturation on Double-X")
         showTab(.print)
         XCTAssertEqual(app.popUpButtons["Paper"].value as? String, "Kodak Print Film 2302")
-        XCTAssert(panel.buttons["Development"].waitForExistence(timeout: 5), "Development on 2302")
+        XCTAssert(panel.buttons["Development"].appears(within: 5), "Development on 2302")
         showTab(.film)
         choose(film: "Kodak Portra 400")
-        XCTAssert(panel.sliders["Saturation"].waitForExistence(timeout: 5), "Saturation on Portra 400")
-        XCTAssertFalse(panel.buttons["Development"].exists, "Development on Portra 400")
+        XCTAssert(panel.sliders["Saturation"].appears(within: 5), "Saturation on Portra 400")
+        XCTAssert(panel.buttons["Development"].goesAway(within: 5), "Development on Portra 400")
     }
 
     /// A click on the Development row's time shows a segmented picker, with a film's standard time
@@ -188,10 +188,10 @@ final class SpektraMacUITests: XCTestCase {
         showTab(.film)
         choose(film: "Kodak Double-X Negative Film 5222")
         let row = panel.buttons["Development"], times = panel.radioGroups["Development"]
-        XCTAssert(row.waitForExistence(timeout: 5), "Development on Double-X")
+        XCTAssert(row.appears(within: 5), "Development on Double-X")
         XCTAssertFalse(times.exists, "the picker before a click on the time")
         row.click()
-        XCTAssert(times.waitForExistence(timeout: 5), "the picker after a click on the time")
+        XCTAssert(times.appears(within: 5), "the picker after a click on the time")
         let standard = times.radioButtons[6.5.formatted()], nine = times.radioButtons["9"]
         XCTAssertNotNil(value(of: standard) { $0 == 1 }, "the standard time chosen to begin with")
         nine.click()
@@ -202,7 +202,7 @@ final class SpektraMacUITests: XCTestCase {
         app.typeKey("z", modifierFlags: .command)
         XCTAssertNotNil(value(of: standard) { $0 == 1 }, "the standard time after Undo")
         row.click()
-        XCTAssert(times.waitForNonExistence(timeout: 5), "the picker after another click on the time")
+        XCTAssert(times.goesAway(within: 5), "the picker after another click on the time")
     }
 
     /// The Film and Print tabs each keep their Development picker shown or hidden as it was left,
@@ -210,31 +210,42 @@ final class SpektraMacUITests: XCTestCase {
     @MainActor func testEachTabKeepsItsDevelopmentPicker() throws {
         try launch()
         defer { quit() }
-        showTab(.film)
+        // Shows a tab, and waits for a control only it has: the Film and Print tabs both have a row
+        // named Development, which would be there at once, the tab before's.
+        func show(_ tab: Tab) {
+            showTab(tab)
+            let own = switch tab {
+            case .camera: panel.sliders["Exposure"]
+            case .film: app.popUpButtons["Film"]
+            case .print: app.popUpButtons["Paper"]
+            }
+            XCTAssert(own.appears(within: 5), "the \(tab) tab")
+        }
+        show(.film)
         choose(film: "Kodak Double-X Negative Film 5222")
         let row = panel.buttons["Development"], times = panel.radioGroups["Development"]
-        XCTAssert(row.waitForExistence(timeout: 5), "Development on Double-X")
+        XCTAssert(row.appears(within: 5), "Development on Double-X")
         row.click()
-        XCTAssert(times.waitForExistence(timeout: 5), "the film's picker after a click on its time")
-        showTab(.print)
-        XCTAssert(row.waitForExistence(timeout: 5), "Development on 2302")
+        XCTAssert(times.appears(within: 5), "the film's picker after a click on its time")
+        show(.print)
+        XCTAssert(row.appears(within: 5), "Development on 2302")
         XCTAssertFalse(times.exists, "the print's picker before a click on its time")
         row.click()
-        XCTAssert(times.waitForExistence(timeout: 5), "the print's picker after a click on its time")
-        showTab(.camera)
-        showTab(.film)
-        XCTAssert(times.waitForExistence(timeout: 5), "the film's picker back on the Film tab")
+        XCTAssert(times.appears(within: 5), "the print's picker after a click on its time")
+        show(.camera)
+        show(.film)
+        XCTAssert(times.appears(within: 5), "the film's picker back on the Film tab")
         // And through hiding the settings, with View › Hide Inspector (⌃⌘I), and showing them again.
         app.typeKey("i", modifierFlags: [.command, .control])
-        XCTAssert(row.waitForNonExistence(timeout: 5), "Development with the settings hidden")
+        XCTAssert(row.goesAway(within: 5), "Development with the settings hidden")
         app.typeKey("i", modifierFlags: [.command, .control])
-        XCTAssert(times.waitForExistence(timeout: 5), "the film's picker after hiding and showing the settings")
+        XCTAssert(times.appears(within: 5), "the film's picker after hiding and showing the settings")
         row.click()
-        XCTAssert(times.waitForNonExistence(timeout: 5), "the film's picker after another click on its time")
-        showTab(.print)
-        XCTAssert(times.waitForExistence(timeout: 5), "the print's picker back on the Print tab")
-        showTab(.film)
-        XCTAssert(row.waitForExistence(timeout: 5), "Development back on the Film tab")
+        XCTAssert(times.goesAway(within: 5), "the film's picker after another click on its time")
+        show(.print)
+        XCTAssert(times.appears(within: 5), "the print's picker back on the Print tab")
+        show(.film)
+        XCTAssert(row.appears(within: 5), "Development back on the Film tab")
         XCTAssertFalse(times.exists, "the film's picker, hidden, back on the Film tab")
     }
 
@@ -253,7 +264,7 @@ final class SpektraMacUITests: XCTestCase {
         // over, a third of a point to its right on the strip, so they share a dot, on As shot, not at
         // their mean, 0.008. Its range is −4…+8 stops. The strip's value is the exposure, in stops.
         let strip = panel.sliders["Exposure"]
-        XCTAssert(strip.waitForExistence(timeout: 5), "the Exposure strip")
+        XCTAssert(strip.appears(within: 5), "the Exposure strip")
         XCTAssertNotNil(value(of: strip) { $0 == 0 }, "the photo opened as shot, at \(strip.value ?? "none")")
         let marks = strip.normalizedSliderPosition
         strip.adjust(toNormalizedSliderPosition: 0.9)
@@ -277,7 +288,7 @@ final class SpektraMacUITests: XCTestCase {
         app.typeKey("z", modifierFlags: .command)
         XCTAssertNotNil(value(of: strip) { abs($0 - overTheMarks) < 0.01 }, "the exposure back after Undo, at \(strip.value ?? "none")")
         strip.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).hover()
-        XCTAssert(bubble.waitForNonExistence(timeout: 5), "the bubble with the pointer on the frames")
+        XCTAssert(bubble.goesAway(within: 5), "the bubble with the pointer on the frames")
     }
 
     // MARK: Animations
@@ -512,7 +523,7 @@ final class SpektraMacUITests: XCTestCase {
             waitForRender()
             let window = app.windows["main"]
             let strip = window.sliders["Photos"]
-            XCTAssert(strip.waitForExistence(timeout: 10), "the strip with three photos")
+            XCTAssert(strip.appears(within: 10), "the strip with three photos")
             // Its value is the open photo's place among them.
             XCTAssertNotNil(value(of: strip) { $0 == 1 }, "the first photo open, at \(strip.value ?? "none")")
 
@@ -541,15 +552,15 @@ final class SpektraMacUITests: XCTestCase {
             XCTAssertNotNil(value(of: strip) { $0 == 1 }, "a click on the first thumbnail opens its photo, at \(strip.value ?? "none")")
 
             chooseFromViewMenu("Show Thumbnails")
-            XCTAssert(strip.waitForNonExistence(timeout: 5), "View › Show Thumbnails hides the strip")
+            XCTAssert(strip.goesAway(within: 5), "View › Show Thumbnails hides the strip")
             chooseFromViewMenu("Next Photo")
             XCTAssert(shows("UI Test Photo 2.jpg"), "View › Next Photo with the strip hidden")
             chooseFromViewMenu("Show Thumbnails")
-            XCTAssert(strip.waitForExistence(timeout: 5), "View › Show Thumbnails shows it again")
+            XCTAssert(strip.appears(within: 5), "View › Show Thumbnails shows it again")
 
             waitForRender()
             app.typeKey("k", modifierFlags: .command)
-            XCTAssert(strip.waitForNonExistence(timeout: 10), "no strip in crop mode")
+            XCTAssert(strip.goesAway(within: 10), "no strip in crop mode")
         }
         try launch()
         defer { quit() }
@@ -569,7 +580,7 @@ final class SpektraMacUITests: XCTestCase {
         // around it is the part of them in view.
         let strip = window.sliders["Photos"]
         let inView = window.toolbars.scrollViews.firstMatch
-        XCTAssert(strip.waitForExistence(timeout: 10), "the strip with 30 photos")
+        XCTAssert(strip.appears(within: 10), "the strip with 30 photos")
         XCTAssertGreaterThan(strip.frame.width, inView.frame.width, "more thumbnails than in view")
         XCTAssertEqual(strip.frame.minX, inView.frame.minX, accuracy: 1, "at its start, on the first photo")
 
@@ -992,7 +1003,7 @@ final class SpektraMacUITests: XCTestCase {
         choose(["SpektraMac", "Quit SpektraMac"])
         XCTAssert(app.wait(for: .notRunning, timeout: 10), "SpektraMac › Quit SpektraMac")
         app.launch()
-        XCTAssert(app.windows["main"].waitForExistence(timeout: 30), "the window")
+        XCTAssert(app.windows["main"].appears(within: 30), "the window")
 
         switches = try open(whole)
         XCTAssertNotNil(value(of: switches.halation) { $0 == 1 }, "Whole.jpg's Halation, on")
@@ -1330,7 +1341,8 @@ final class SpektraMacUITests: XCTestCase {
     /// What the app showed after the last press, if nothing was put back since: what the next press
     /// changes.
     private var lastLook: Look?
-    /// The app's elements, as the last look found them: what's put back is read from them.
+    /// The app's elements, as the last look found them, if nothing was put back since: what's put back
+    /// is read from them.
     private var lastShown: XCUIElementSnapshot?
     /// Whether the walk's state has the strip of thumbnails, as it had when the walk began.
     private var stripShown = false
@@ -1399,7 +1411,8 @@ final class SpektraMacUITests: XCTestCase {
         for child in shown.children where child.elementType != .menuBar {
             add(child, depth: 0)
         }
-        return Look(elements: elements, pixels: main.exists ? main.screenshot().pngRepresentation : Data(),
+        let mainShown = shown.children.contains { $0.elementType == .window && $0.identifier == "main" }
+        return Look(elements: elements, pixels: mainShown ? main.screenshot().pngRepresentation : Data(),
                     pasteboard: NSPasteboard.general.changeCount)
     }
 
@@ -1437,24 +1450,31 @@ final class SpektraMacUITests: XCTestCase {
     /// Puts the app back as the walk's state has it, after a press, as the last look found it: what
     /// the press opened closed; the main window there, closed or minimized, and the app, hidden; in
     /// crop mode or not; with the settings and the strip showing, and the photo rather than the
-    /// original. Says whether there was anything to put back.
+    /// original. Called again before another look, it reads the app anew: from the look before, it
+    /// would leave crop mode a second time, which enters it. Says whether there was anything to put back.
     @discardableResult @MainActor private func putBack(cropping: Bool) throws -> Bool {
-        var shown = try XCTUnwrap(lastShown)
+        var shown = try lastShown ?? app.snapshot()
         var putBack = false
+        defer {
+            if putBack {
+                lastShown = nil
+            }
+        }
         let main = app.windows["main"]
         if somethingIsOpen(shown) || shown.children.contains(where: { $0.elementType == .window && $0.identifier != "main" })
             || !main.isHittable {
             // Escape only if something's open: in crop mode, it's Cancel.
             var tries = 0
-            while tries < 3, somethingIsOpen(try app.snapshot()) {
+            while tries < 3, somethingIsOpen(shown) {
                 app.typeKey(.escape, modifierFlags: [])
                 Thread.sleep(forTimeInterval: 0.5)
+                shown = try app.snapshot()
                 tries += 1
             }
             // Another window, such as About's or the Log, one at a time: closing one can close another.
             let others = app.windows.matching(NSPredicate(format: "identifier != 'main'"))
             var closes = 0
-            while closes < 3, others.count > 0, others.firstMatch.buttons[XCUIIdentifierCloseWindow].exists {
+            while closes < 3, others.firstMatch.buttons[XCUIIdentifierCloseWindow].exists {
                 others.firstMatch.buttons[XCUIIdentifierCloseWindow].click()
                 closes += 1
             }
@@ -1662,7 +1682,7 @@ final class SpektraMacUITests: XCTestCase {
             XCTAssert(window.buttons["Rotate Left"].waitForExistence(timeout: 10), "crop mode")
             window.buttons["Rotate Left"].click()
             app.typeKey("k", modifierFlags: .command)
-            XCTAssert(window.buttons["Rotate Left"].waitForNonExistence(timeout: 10), "out of crop mode")
+            XCTAssert(window.buttons["Rotate Left"].goesAway(within: 10), "out of crop mode")
             waitTillDone()
             let saved = fillSavePanel(name: "Saved \(time).jpg")
             app.typeKey(.return, modifierFlags: [])
@@ -1673,7 +1693,7 @@ final class SpektraMacUITests: XCTestCase {
                 app.typeKey(key, modifierFlags: modifiers)
                 XCTAssert(app.windows[name].waitForExistence(timeout: 5), "\(name) open")
                 app.typeKey("w", modifierFlags: .command)
-                XCTAssert(app.windows[name].waitForNonExistence(timeout: 5), "\(name) closed")
+                XCTAssert(app.windows[name].goesAway(within: 5), "\(name) closed")
             }
             openInApp(try (1...3).map { try writePhoto(named: "Together \(time).\($0).jpg") })
             waitTillDone(showing: "Together \(time).1.jpg")
@@ -1876,7 +1896,7 @@ final class SpektraMacUITests: XCTestCase {
         app.launchEnvironment = environment
         app.launch()
         guard photos > 0 else {
-            XCTAssert(app.windows["main"].waitForExistence(timeout: 30), "the window")
+            XCTAssert(app.windows["main"].appears(within: 30), "the window")
             return
         }
         let written = try (1...photos).map { try writePhoto(named: "UI Test Photo \($0).jpg") }
@@ -1904,7 +1924,7 @@ final class SpektraMacUITests: XCTestCase {
     /// name once it's open.
     @MainActor private func shows(_ name: String, within seconds: TimeInterval = 10) -> Bool {
         app.windows.matching(NSPredicate(format: "identifier == 'main' AND title BEGINSWITH %@", name)).firstMatch
-            .waitForExistence(timeout: seconds)
+            .appears(within: seconds)
     }
 
     /// Quits the app, which keeps its settings apart from the installed app's (`-UITesting`).
@@ -1917,7 +1937,7 @@ final class SpektraMacUITests: XCTestCase {
     @MainActor private func undoItem() -> (title: String, isEnabled: Bool) {
         app.menuBarItems["Edit"].click()
         let item = app.menuBarItems["Edit"].menuItems["undo:"]
-        XCTAssert(item.waitForExistence(timeout: 5), "Edit › Undo")
+        XCTAssert(item.appears(within: 5), "Edit › Undo")
         // Once macOS has updated the menu for the window.
         Thread.sleep(forTimeInterval: 1)
         // Its title as the menu shows it: its accessibility title stays “Undo” whatever it shows.
@@ -1997,7 +2017,7 @@ final class SpektraMacUITests: XCTestCase {
     /// A settings group's on/off switch, in its header: a switch, not part of the group's disclosure
     /// triangle (#316). XCUITest finds it among the checkboxes.
     @MainActor func toggle(_ group: String) -> XCUIElement? {
-        XCTAssert(panel.buttons["Reset \(group)"].waitForExistence(timeout: 5), "Reset \(group)")
+        XCTAssert(panel.buttons["Reset \(group)"].appears(within: 5), "Reset \(group)")
         let toggle = panel.checkBoxes[group]
         return toggle.exists ? toggle : nil
     }
@@ -2064,5 +2084,29 @@ final class SpektraMacUITests: XCTestCase {
         CGImageDestinationAddImage(destination, try XCTUnwrap(context.makeImage()), nil)
         XCTAssert(CGImageDestinationFinalize(destination))
         return url
+    }
+}
+
+extension XCUIElement {
+    /// Whether it's there within `seconds`, looked for at once and then ten times a second.
+    /// `waitForExistence` first looks after a second, even for what's there already. It's kept where
+    /// that second is time to settle: before a measurement, an audit, a frame or a picture read, a
+    /// key for a panel or window just opened, or a check that something isn't there.
+    @MainActor func appears(within seconds: TimeInterval) -> Bool {
+        isThere(true, within: seconds)
+    }
+
+    /// Whether it's gone within `seconds`, looked for as ``appears(within:)`` does.
+    @MainActor func goesAway(within seconds: TimeInterval) -> Bool {
+        isThere(false, within: seconds)
+    }
+
+    @MainActor private func isThere(_ there: Bool, within seconds: TimeInterval) -> Bool {
+        let deadline = Date.now + seconds
+        while exists != there {
+            guard Date.now < deadline else { return false }
+            Thread.sleep(forTimeInterval: 0.1)
+        }
+        return true
     }
 }
