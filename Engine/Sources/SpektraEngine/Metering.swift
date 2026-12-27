@@ -163,11 +163,10 @@ public struct MeteringReadings: Sendable, Equatable {
 
 extension MeteringRegions {
     /// The region each mark with a reading meters, as an image for the canvas to tint: white,
-    /// with the weight as alpha, at most `maxSize` on the long side of a `width × height` photo.
+    /// with the weight as alpha, at most 512 px on the long side of a `width × height` photo.
     /// As shot meters nothing, so has none.
-    func overlays(for readings: MeteringReadings, width: Int, height: Int,
-                  maxSize: Int = 512) -> [MeteringMark: CGImage] {
-        let scale = min(1, Double(maxSize) / Double(max(width, height)))
+    func overlays(for readings: MeteringReadings, width: Int, height: Int) -> [MeteringMark: CGImage] {
+        let scale = min(1, 512 / Double(max(width, height)))
         let (overlayWidth, overlayHeight) = (max(Int(Double(width) * scale), 1), max(Int(Double(height) * scale), 1))
         let marks = MeteringMark.allCases.filter { $0 != .asShot && readings.ev[$0.rawValue] != nil }
         return Dictionary(uniqueKeysWithValues: marks.map { mark in

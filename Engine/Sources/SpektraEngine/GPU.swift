@@ -197,8 +197,8 @@ public final class GPU {
     }
 
     /// Encodes one kernel over `grid` threads (usually a texture's ``MTLTexture/size``: one per
-    /// pixel). `setArguments` binds anything beyond the textures (constants with `setBytes`,
-    /// buffers); textures bind at indices 0, 1, … in order.
+    /// pixel). `setArguments` binds anything beyond the textures (constants with `set`, buffers with
+    /// `setBuffer`); textures bind at indices 0, 1, … in order.
     public func encode(
         _ kernel: String,
         on encoder: Encoder,
@@ -332,6 +332,19 @@ public final class GPUTime: Sendable {
 
 /// The bundled Metal sources (`Shaders/`), concatenated in file-name order into one library.
 let shaders = Bundle.module.resourceURL!.appending(component: "Shaders")
+
+extension MTLComputeCommandEncoder {
+    /// Binds a constant at `index`, as long as its type: a `Float` or `UInt32` where the kernel reads
+    /// one, not a `Double` or `Int`.
+    func set<T: BitwiseCopyable>(_ value: T, at index: Int) {
+        withUnsafeBytes(of: value) { setBytes($0.baseAddress!, length: $0.count, index: index) }
+    }
+
+    /// Binds `values`' elements at `index`.
+    func set<T: BitwiseCopyable>(array values: [T], at index: Int) {
+        values.withUnsafeBytes { setBytes($0.baseAddress!, length: $0.count, index: index) }
+    }
+}
 
 extension MTLTexture {
     /// One thread per pixel.

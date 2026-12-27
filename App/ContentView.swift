@@ -626,13 +626,10 @@ private struct ImageCanvas: View {
             // as a tenth does. Not as Auto or a double-click sets the angle.
             .sensoryFeedback(trigger: model.markedFraming.angle) { old, new in
                 guard model.isStraightening else { return nil }
-                let passed = { (degree: Int) in
-                    (old < Double(degree) && Double(degree) <= new) || (new <= Double(degree) && Double(degree) < old)
-                }
                 let degrees = Int(min(old, new).rounded(.down))...Int(max(old, new).rounded(.up))
-                if degrees.contains(where: { $0.isMultiple(of: 10) && passed($0) }) { return .levelChange }
+                if degrees.contains(where: { $0.isMultiple(of: 10) && Double($0).isPassed(from: old, to: new) }) { return .levelChange }
                 // As at the exposure's dots, the firmer one at the horizon's.
-                if let horizon = model.horizonAngle, (old < horizon && horizon <= new) || (new <= horizon && horizon < old) {
+                if let horizon = model.horizonAngle, horizon.isPassed(from: old, to: new) {
                     return .levelChange
                 }
                 // Each change of the angle is a tenth or more: it's to a tenth.
@@ -651,7 +648,7 @@ private struct ImageCanvas: View {
                     // In crop mode, all of the original turned and straightened as marked: laid out
                     // unturned about the middle of where it lies turned.
                     let framing = model.isCropping ? model.markedFraming : .whole
-                    let unturned = framing.quarterTurns.isMultiple(of: 2) ? shown.size : CGSize(width: shown.height, height: shown.width)
+                    let unturned = framing.turned(shown.size)
                     Image(image, scale: 1, label: Text(photoDescription))
                         .resizable()
                         .interpolation(.high)
@@ -696,8 +693,7 @@ private struct ImageCanvas: View {
                         model.showsOriginal.toggle()
                     }
                     if NSApp.currentEvent?.clickCount == 2 {
-                        zoom = 1
-                        offset = .zero
+                        fitToCanvas()
                     }
                 }
                 .pointerStyle(zoom > 1 ? (dragStart == nil ? .grabIdle : .grabActive) : nil)
@@ -740,19 +736,17 @@ private struct ImageCanvas: View {
         .background(.black.opacity(0.05))
         // Once another photo shows, not as it opens: the one left stays as it was zoomed till then.
         .onChange(of: model.displayedPhoto?.id) {
-            zoom = 1
-            offset = .zero
+            fitToCanvas()
         }
         // Crop mode shows all of the photo, starting at any shape, and a crop is a new photo to fit.
         .onChange(of: model.isCropping) {
-            zoom = 1
-            offset = .zero
+            fitToCanvas()
             heldCrop = nil
         }
         .focusedSceneValue(\.canvasZoom, model.photo == nil || model.isCropping ? nil : CanvasZoom(
             zoomIn: zoom < maxZoom ? { zoom(by: 2, at: visibleCentre) } : nil,
             zoomOut: zoom > 1 ? { zoom(by: 0.5, at: visibleCentre) } : nil,
-            fit: zoom > 1 ? { zoom = 1; offset = .zero } : nil))
+            fit: zoom > 1 ? { fitToCanvas() } : nil))
         .onChange(of: fittedLongSide, initial: true) { _, pixels in
             model.canvasLongSide = pixels
         }
@@ -776,16 +770,15 @@ private struct ImageCanvas: View {
     /// so the part it's laid out around fills a frame fitted in the middle.
     private var photoRect: CGRect {
         if let marked = cropLaidOutAround, marked.width > 0 {
-            let frame = Self.fitted(marked.size, in: visibleSize)
+            let frame = fitted(marked.size)
             let scale = frame.width / marked.width
             let bounds = model.cropBounds
             return CGRect(x: visibleCentre.x - marked.midX * scale, y: visibleCentre.y - marked.midY * scale,
                           width: bounds.width * scale, height: bounds.height * scale)
         }
-        let fitted = fittedSize(in: visibleSize)
-        return CGRect(x: visibleCentre.x + offset.width - fitted.width * zoom / 2,
-                      y: visibleCentre.y + offset.height - fitted.height * zoom / 2,
-                      width: fitted.width * zoom, height: fitted.height * zoom)
+        let fitted = fittedSize
+        return CGRect(centre: CGPoint(x: visibleCentre.x + offset.width, y: visibleCentre.y + offset.height),
+                      size: CGSize(width: fitted.width * zoom, height: fitted.height * zoom))
     }
 
     /// How bright the canvas is under the straightening tape on `side`, `height` high, from 0 to 1:
@@ -796,7 +789,7 @@ private struct ImageCanvas: View {
         guard let originalBrightness else { return 0.5 }
         let shown = photoRect
         let framing = model.markedFraming
-        let unturned = framing.quarterTurns.isMultiple(of: 2) ? shown.size : CGSize(width: shown.height, height: shown.width)
+        let unturned = framing.turned(shown.size)
         // Back from where the canvas turns the photo to (`rotationEffect`) to where it lies unturned.
         let radians = -(framing.angle - 90 * Double(framing.quarterTurns)) * .pi / 180
         let (cos, sin) = (Foundation.cos(radians), Foundation.sin(radians))
@@ -870,12 +863,11 @@ private struct ImageCanvas: View {
     private func zoomUnderFrame(by factor: CGFloat) {
         guard heldCrop == nil else { return }
         let marked = model.cropSelection
-        let frame = Self.fitted(marked.size, in: visibleSize)
+        let frame = fitted(marked.size)
         guard marked.width > 0, frame.width > 0 else { return }
         let scale = max(1 / factor, min(1, frame.width / 4 / marked.width))
         let size = CGSize(width: marked.width * scale, height: marked.height * scale)
-        model.cropSelection = model.straightenedPhoto.fitted(CGRect(x: marked.midX - size.width / 2, y: marked.midY - size.height / 2,
-                                                                    width: size.width, height: size.height))
+        model.cropSelection = model.straightenedPhoto.fitted(CGRect(centre: CGPoint(x: marked.midX, y: marked.midY), size: size))
     }
 
     /// The canvas below the toolbar and beside the panel.
@@ -921,32 +913,38 @@ private struct ImageCanvas: View {
         return model.showsFilm ? "\(name) on \(model.filmName)" : "\(name) on \(model.filmName), printed on \(model.paperName)"
     }
 
-    /// The size of the photo on screen scaled to fit `size`, with a margin: the photo's own shape,
-    /// whichever render is shown, so swapping renders can't move it.
-    private func fittedSize(in size: CGSize) -> CGSize {
+    /// The size of the photo on screen fitted (``fitted(_:)``): the photo's own shape, whichever
+    /// render is shown, so swapping renders can't move it.
+    private var fittedSize: CGSize {
         guard let photo = model.displayedPhoto else { return .zero }
-        return Self.fitted(CGSize(width: photo.width, height: photo.height), in: size)
+        return fitted(CGSize(width: photo.width, height: photo.height))
     }
 
-    /// `content` scaled to fit `size`, with a margin.
-    private static func fitted(_ content: CGSize, in size: CGSize) -> CGSize {
+    /// `content` scaled to fit the canvas below the toolbar and beside the panel, with a margin.
+    private func fitted(_ content: CGSize) -> CGSize {
         let inset: CGFloat = 12
-        let scale = max(0, min((size.width - 2 * inset) / content.width, (size.height - 2 * inset) / content.height))
+        let scale = max(0, min((visibleSize.width - 2 * inset) / content.width, (visibleSize.height - 2 * inset) / content.height))
         return CGSize(width: content.width * scale, height: content.height * scale)
     }
 
     /// The open photo's long side fitted, in screen pixels, for its renders: also before the first.
     private var fittedLongSide: Int {
         guard let photo = model.photo else { return 0 }
-        let fitted = Self.fitted(CGSize(width: photo.width, height: photo.height), in: visibleSize)
+        let fitted = fitted(CGSize(width: photo.width, height: photo.height))
         return Int((max(fitted.width, fitted.height) * displayScale).rounded(.up))
     }
 
     /// The most the photo zooms: 4 points per photo pixel.
     private var maxZoom: CGFloat {
-        let fitted = fittedSize(in: visibleSize)
+        let fitted = fittedSize
         guard let photo = model.displayedPhoto, fitted.width > 0 else { return 1 }
         return max(1, 4 * CGFloat(photo.width) / fitted.width)
+    }
+
+    /// Shows all of the photo again, in the middle.
+    private func fitToCanvas() {
+        zoom = 1
+        offset = .zero
     }
 
     /// Zooms by `factor`, keeping the photo's point under `anchor` (canvas coordinates) where it
@@ -959,7 +957,7 @@ private struct ImageCanvas: View {
             }
             return
         }
-        guard fittedSize(in: visibleSize).width > 0 else { return }
+        guard fittedSize.width > 0 else { return }
         let newZoom = min(max(zoom * factor, 1), maxZoom)
         let applied = newZoom / zoom
         // The anchor's distance from the photo's centre scales with the zoom.
@@ -972,7 +970,7 @@ private struct ImageCanvas: View {
     /// `offset` limited so the zoomed photo fills the canvas below the toolbar and beside the panel
     /// where it's larger, and stays centred there where it's smaller.
     private func clamped(_ offset: CGSize) -> CGSize {
-        let fitted = fittedSize(in: visibleSize)
+        let fitted = fittedSize
         let slack = CGSize(width: max(0, (fitted.width * zoom - visibleSize.width) / 2),
                            height: max(0, (fitted.height * zoom - visibleSize.height) / 2))
         return CGSize(width: min(max(offset.width, -slack.width), slack.width),
@@ -1259,6 +1257,9 @@ private struct StraighteningRuler: View {
     /// Which way a degree down this tape turns the photo (``turn(on:)``).
     private var turn: Double { Self.turn(on: side) }
 
+    /// Under what's drawn once over both of the tape's inks.
+    private var shadow: Color { isOnBright ? .white.opacity(0.7) : .black.opacity(0.6) }
+
     var body: some View {
         let angle = model.markedFraming.angle
         let degrees = "\(angle.formatted(.number.precision(.fractionLength(1))))°"
@@ -1277,12 +1278,12 @@ private struct StraighteningRuler: View {
                     Tape(side: side, height: height, angle: angle, ink: .white, shadow: .black.opacity(0.6))
                 }
                 Needle(side: side)
-                    .shadow(color: isOnBright ? .white.opacity(0.7) : .black.opacity(0.6), radius: 1)
+                    .shadow(color: shadow, radius: 1)
             }
             .accessibilityHidden(true)
             reading(degrees)
                 .accessibilityHidden(!isPrimary)
-                .shadow(color: isOnBright ? .white.opacity(0.7) : .black.opacity(0.6), radius: 1)
+                .shadow(color: shadow, radius: 1)
                 .position(x: side == .leading ? Self.width - readingStart : readingStart, y: height / 2)
             if let dot = dotCentre(at: angle) {
                 // Fading in as it leaves the needle.
@@ -1400,7 +1401,7 @@ private struct StraighteningRuler: View {
         let towardsPhoto: Edge = side == .leading ? .trailing : .leading
         return Circle()
             .fill(isOnBright ? .black : .white)
-            .shadow(color: isOnBright ? .white.opacity(0.7) : .black.opacity(0.6), radius: 1)
+            .shadow(color: shadow, radius: 1)
             .frame(width: size, height: size)
             .popover(isPresented: Binding { isOnDot && dragStart == nil } set: { isPresented in
                 if !isPresented {
@@ -1662,7 +1663,7 @@ private final class MoreMenu: NSObject {
         share.isEnabled = model.finishedPhoto != nil
         menu.addItem(share)
         // Under the button's left edge, as a pull-down menu drops. Returns once the menu closes.
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: anchor.isFlipped ? anchor.bounds.maxY + 6 : -6), in: anchor)
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: -6), in: anchor)
     }
 
     @objc private func save() {
@@ -1675,7 +1676,7 @@ private final class MoreMenu: NSObject {
         provider.register(finished)
         provider.suggestedName = finished.name
         let picker = NSSharingServicePicker(items: [provider])
-        picker.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: anchor.isFlipped ? .maxY : .minY)
+        picker.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .minY)
         sharing = picker
     }
 }

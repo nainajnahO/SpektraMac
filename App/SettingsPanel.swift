@@ -37,10 +37,10 @@ struct SettingsPanel: View {
                     AdjustmentGroup("Exposure", systemImage: "plusminus.circle", adjustment: .exposure) {
                         ExposureStrip()
                     } options: {
-                        ValueSlider("Exposure", value: $model.exposureEV, in: model.exposureRange, step: 0.1, neutral: 0,
+                        ValueSlider("Exposure", value: $model.exposureEV, in: model.exposureRange, step: PhotoModel.exposureStep, neutral: 0,
                                     format: ExposureStrip.stops, unit: "EV")
                             .disabled(model.photo == nil)
-                        ValueSlider("Highlight boost", value: $model.controls.highlightBoost, in: Controls.range(\.highlightBoost), step: 0.5,
+                        ValueSlider("Highlight boost", \.highlightBoost, of: $model.controls, step: 0.5,
                                     format: .number.precision(.fractionLength(1)), unit: "EV")
                             .help("Raises the brightest highlights before they reach the film, rebuilding light the camera clipped, so bright lights glow more.")
                     }
@@ -60,23 +60,17 @@ struct SettingsPanel: View {
                     DevelopmentRow(stock: model.controls.film, minutes: \.filmDevelopmentTime, showsTimes: showsFilmTimes) { showsFilmTimes.toggle() }
                     AdjustmentGroup("Halation", systemImage: "sun.haze", adjustment: .halation,
                                     isOn: $model.controls.halation) {
-                        ValueSlider("Strength", value: $model.controls.halationAmount, in: Controls.range(\.halationAmount), step: 0.05, neutral: 1,
-                                    format: .number.precision(.fractionLength(2)))
+                        ValueSlider("Strength", \.halationAmount, of: $model.controls, step: 0.05, neutral: 1)
                             .help("The glow from light bouncing back off the film base, over the film's own.")
                     } options: {
-                        ValueSlider("Size", value: $model.controls.halationSize, in: Controls.range(\.halationSize), step: 0.05, neutral: 1,
-                                    format: .number.precision(.fractionLength(2)))
+                        ValueSlider("Size", \.halationSize, of: $model.controls, step: 0.05, neutral: 1)
                             .help("How far the glow reaches, over the film's own.")
-                        ValueSlider("Scatter", value: $model.controls.scatterAmount, in: Controls.range(\.scatterAmount), step: 0.05,
-                                    format: .number.precision(.fractionLength(2)))
+                        ValueSlider("Scatter", \.scatterAmount, of: $model.controls, step: 0.05)
                             .help("Light spreading inside the emulsion, which softens fine detail.")
-                        ValueSlider("Scatter size", value: $model.controls.scatterSize, in: Controls.range(\.scatterSize), step: 0.05, neutral: 1,
-                                    format: .number.precision(.fractionLength(2)))
+                        ValueSlider("Scatter size", \.scatterSize, of: $model.controls, step: 0.05, neutral: 1)
                             .help("How far light spreads inside the emulsion, over the film's own.")
                     }
-                    let edgeContrast = ValueSlider("Edge contrast", value: $model.controls.couplerEdgeContrast,
-                                                   in: Controls.range(\.couplerEdgeContrast), step: 0.05, neutral: 1,
-                                                   format: .number.precision(.fractionLength(2)))
+                    let edgeContrast = ValueSlider("Edge contrast", \.couplerEdgeContrast, of: $model.controls, step: 0.05, neutral: 1)
                         .help("How strongly each layer holds back its own development nearby: more gives crisper edges in fine detail. The overall contrast stays the film's.")
                     if model.isBlackAndWhiteFilm {
                         // One layer: no others to hold back, so no saturation to set.
@@ -88,24 +82,19 @@ struct SettingsPanel: View {
                         AdjustmentGroup("Couplers", systemImage: "drop.halffull", adjustment: .couplers,
                                         isOn: $model.controls.couplers) {
                             ThumbnailStrip("Saturation", value: $model.controls.couplerSaturation,
-                                           in: model.range(of: .couplerSaturation), step: 0.05,
-                                           format: .number.precision(.fractionLength(2)), frames: model.strips[.couplerSaturation])
+                                           in: model.range(of: .couplerSaturation), step: 0.05, frames: model.strips[.couplerSaturation])
                                 .help("How strongly each colour layer holds back the others as it develops: more gives purer colours.")
                         } options: {
-                            ValueSlider("Saturation", value: $model.controls.couplerSaturation,
-                                        in: model.range(of: .couplerSaturation), step: 0.05, neutral: 1,
-                                        format: .number.precision(.fractionLength(2)))
+                            ValueSlider("Saturation", \.couplerSaturation, of: $model.controls, step: 0.05, neutral: 1)
                                 .help("How strongly each colour layer holds back the others as it develops: more gives purer colours.")
                             edgeContrast
                         }
                     }
                     AdjustmentGroup("Grain", systemImage: "aqi.medium", adjustment: .grain, isOn: $model.controls.grain) {
-                        ValueSlider("Size", value: $model.controls.grainSize, in: Controls.range(\.grainSize), step: 0.05,
-                                    format: .number.precision(.fractionLength(2)), unit: "µm²")
+                        ValueSlider("Size", \.grainSize, of: $model.controls, step: 0.05, unit: "µm²")
                             .help("The area of one silver halide particle: about 0.1 µm² for ISO 100, 0.4 µm² for ISO 400.")
                     } options: {
-                        ValueSlider("Softness", value: $model.controls.grainSoftness, in: Controls.range(\.grainSoftness), step: 0.05,
-                                    format: .number.precision(.fractionLength(2)), unit: "px")
+                        ValueSlider("Softness", \.grainSoftness, of: $model.controls, step: 0.05, unit: "px")
                             .help("The blur over the grain, in pixels of the render.")
                     }
                 case .print:
@@ -124,59 +113,49 @@ struct SettingsPanel: View {
                         AdjustmentGroup("Contrast", systemImage: "circle.lefthalf.filled", adjustment: .contrast) {
                             ToneGraphView()
                         } options: {
-                            ValueSlider("Contrast", value: $model.controls.printContrast, in: Controls.range(\.printContrast),
-                                        step: 0.05, neutral: 1, format: .number.precision(.fractionLength(2)))
+                            ValueSlider("Contrast", \.printContrast, of: $model.controls, step: 0.05, neutral: 1)
                                 .help("The paper's contrast around mid-grey: lower brings a bright sky and dark faces closer together.")
-                            ValueSlider("Highlight contrast", value: $model.controls.printHighlightContrast,
-                                        in: Controls.range(\.printHighlightContrast), step: 0.05, neutral: 1,
-                                        format: .number.precision(.fractionLength(2)))
+                            ValueSlider("Highlight contrast", \.printHighlightContrast, of: $model.controls, step: 0.05, neutral: 1)
                                 .help("The paper's contrast in the light tones alone: lower keeps more detail in a bright sky.")
-                            ValueSlider("Shadow contrast", value: $model.controls.printShadowContrast,
-                                        in: Controls.range(\.printShadowContrast), step: 0.05, neutral: 1,
-                                        format: .number.precision(.fractionLength(2)))
+                            ValueSlider("Shadow contrast", \.printShadowContrast, of: $model.controls, step: 0.05, neutral: 1)
                                 .help("The paper's contrast in the dark tones alone: lower opens up faces in shadow.")
                         }
                         AdjustmentGroup("Enlarger", systemImage: "lightbulb", adjustment: .enlarger) {
                             ThumbnailStrip("Print exposure", value: $model.controls.printExposure,
-                                           in: model.range(of: .printExposure), step: 0.02,
-                                           format: .number.precision(.fractionLength(2)), frames: model.strips[.printExposure])
+                                           in: model.range(of: .printExposure), step: 0.02, frames: model.strips[.printExposure])
                         } options: {
-                            ValueSlider("Print exposure", value: $model.controls.printExposure, in: model.range(of: .printExposure),
-                                        step: 0.02, neutral: 1, format: .number.precision(.fractionLength(2)))
+                            ValueSlider("Print exposure", \.printExposure, of: $model.controls, step: 0.02, neutral: 1)
                             // The filters balance the print's colour. A black-and-white film on a
                             // black-and-white paper has none: there they'd only change how much
                             // light the paper gets, as the print exposure does.
                             if !(model.isBlackAndWhiteFilm && model.isBlackAndWhitePaper) {
-                                ValueSlider("Y filter shift", value: $model.controls.yFilterShift, in: Controls.range(\.yFilterShift), step: 1, neutral: 0,
+                                ValueSlider("Y filter shift", \.yFilterShift, of: $model.controls, step: 1, neutral: 0,
                                             format: .number.precision(.fractionLength(0)).sign(strategy: .always(includingZero: false)),
                                             unit: "CC")
-                                ValueSlider("M filter shift", value: $model.controls.mFilterShift, in: Controls.range(\.mFilterShift), step: 1, neutral: 0,
+                                ValueSlider("M filter shift", \.mFilterShift, of: $model.controls, step: 1, neutral: 0,
                                             format: .number.precision(.fractionLength(0)).sign(strategy: .always(includingZero: false)),
                                             unit: "CC")
                             }
-                            ValueSlider("Preflash", value: $model.controls.preflash, in: Controls.range(\.preflash), step: 0.001,
+                            ValueSlider("Preflash", \.preflash, of: $model.controls, step: 0.001,
                                         format: .number.precision(.fractionLength(3)))
                                 .help("A flash of plain light on the paper before the print, so light tones such as a bright sky gain some tone. It darkens the whole print: lower the print exposure to bring the mid-tones back.")
                         }
                         AdjustmentGroup("Burn", systemImage: "sun.horizon", adjustment: .burn, isOn: $model.controls.burn) {
-                            ValueSlider("Strength", value: $model.controls.burnStops, in: Controls.range(\.burnStops), step: 0.1,
+                            ValueSlider("Strength", \.burnStops, of: $model.controls, step: 0.1,
                                         format: .number.precision(.fractionLength(1)), unit: "EV", hold: .burn)
                             .help("Extra enlarger exposure where the photo is bright, as a darkroom printer burns in a sky: a pale sky darkens and gets its \(model.isBlackAndWhiteFilm ? "tone" : "colour") back, and the rest of the print stays as it is.")
-                            ValueSlider("Threshold", value: $model.controls.burnThreshold, in: Controls.range(\.burnThreshold),
-                                        step: 0.1, format: ExposureStrip.stops, unit: "EV", hold: .burn)
+                            ValueSlider("Threshold", \.burnThreshold, of: $model.controls, step: 0.1, format: ExposureStrip.stops, unit: "EV", hold: .burn)
                             .help("How bright a part of the photo must be to burn, in stops over mid-grey. About +2.5 is where a screen's white sits; lower takes in more. Holding a Burn slider shows what burns, white on black.")
                         }
                         DiffusionGroup(title: "Enlarger diffusion", adjustment: .enlargerDiffusion,
                                        filter: \.enlargerDiffusion)
                         AdjustmentGroup("Glare", systemImage: "sun.max", adjustment: .glare, isOn: $model.controls.glare) {
-                            ValueSlider("Amount", value: $model.controls.glareAmount, in: Controls.range(\.glareAmount), step: 0.01,
-                                        format: .number.precision(.fractionLength(2)), unit: "%")
+                            ValueSlider("Amount", \.glareAmount, of: $model.controls, step: 0.01, unit: "%")
                                 .help("Stray light over the print as it's viewed, in percent of the light: it lifts the blacks.")
                         } options: {
-                            ValueSlider("Roughness", value: $model.controls.glareRoughness, in: Controls.range(\.glareRoughness), step: 0.05,
-                                        format: .number.precision(.fractionLength(2)))
+                            ValueSlider("Roughness", \.glareRoughness, of: $model.controls, step: 0.05)
                                 .help("How unevenly the stray light falls.")
-                            ValueSlider("Softness", value: $model.controls.glareSoftness, in: Controls.range(\.glareSoftness), step: 0.1,
+                            ValueSlider("Softness", \.glareSoftness, of: $model.controls, step: 0.1,
                                         format: .number.precision(.fractionLength(1)), unit: "px")
                                 .help("The blur over the stray light, in pixels of the render.")
                         }
@@ -816,6 +795,13 @@ private struct ChoiceMenu<Value: Hashable>: NSViewRepresentable {
     }
 }
 
+nonisolated extension Double {
+    /// Going from `old` to `new` reaches or passes it: not from it.
+    func isPassed(from old: Double, to new: Double) -> Bool {
+        (old < self && self <= new) || (new <= self && self < old)
+    }
+}
+
 /// The exposure, in stops over the photo as shot, where each photo opens. Its dots are where each
 /// way of metering puts it for this photo (``MeteringMark``): a click on one, Option with an arrow
 /// key or VoiceOver's actions put the exposure there. A dot is in the accent colour while the
@@ -842,9 +828,8 @@ struct ExposureStrip: View {
         let nearby = width > 0 ? 2 * ThumbnailStrip.dotSize / width * (range.upperBound - range.lowerBound) : 0
         let dots = Self.dots(of: readings, within: nearby, leading: model.startingExposure)
         let marks = dots.map { dot in
-            // On it within half of a drag's step: a drag stops nearest it there.
             ThumbnailStrip.Mark(items: dot.marks.map { (systemImage: $0.systemImage, name: $0.name, about: $0.about) },
-                                value: dot.value, isOn: abs(exposure - dot.value) < 0.05) {
+                                value: dot.value, isOn: model.isExposure(on: dot.value)) {
                 model.exposureEV = dot.value
             }
         }
@@ -854,13 +839,13 @@ struct ExposureStrip: View {
         } set: { value in
             model.hoveredMarks = dots.first { $0.value == value }?.marks ?? []
         }
-        ThumbnailStrip("Exposure", value: $model.exposureEV, in: range, step: 0.1, format: Self.stops,
+        ThumbnailStrip("Exposure", value: $model.exposureEV, in: range, step: PhotoModel.exposureStep, format: Self.stops,
                        unit: "EV", frames: model.strips[.exposure], marks: marks, hoveredMark: hoveredDot, hold: .exposure)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         // A click as a drag passes a dot, one for a dot marks share: a fast drag jumps over the
         // step nearest it between two of the pointer's moves, so a click on landing there would miss it.
         .sensoryFeedback(.alignment, trigger: exposure) { old, new in
-            model.isAdjustingExposure && dots.contains { (old < $0.value && $0.value <= new) || (new <= $0.value && $0.value < old) }
+            model.isAdjustingExposure && dots.contains { $0.value.isPassed(from: old, to: new) }
         }
         .disabled(model.photo == nil)
         // The pointer may be on a dot as the tab changes: no longer.
@@ -975,22 +960,16 @@ private struct DiffusionGroup: View {
                 return choosing
             }
             .help("Glimmerglass keeps detail and glows faintly; Black Pro-Mist gives a tight, punchy halo; Pro-Mist a broader pastel haze; CineBloom a wide glow that lifts the whole frame.")
-            ValueSlider("Strength", value: settings.strength, in: range(\.strength), step: 0.125,
+            ValueSlider("Strength", filter.appending(path: \.strength), of: $model.controls, step: 0.125,
                         format: .number.precision(.fractionLength(0...3)))
                 .help("The filter's grade, as filters are sold: 1/8, 1/4, 1/2, 1 and 2. Stronger spreads more of the light into the glow.")
         } options: {
-            ValueSlider("Size", value: settings.spatialScale, in: range(\.spatialScale), step: 0.05, neutral: 1,
-                        format: .number.precision(.fractionLength(2)))
+            ValueSlider("Size", filter.appending(path: \.spatialScale), of: $model.controls, step: 0.05, neutral: 1)
                 .help("How far the glow reaches, over the filter's own.")
-            ValueSlider("Warmth", value: settings.haloWarmth, in: range(\.haloWarmth), step: 0.05, neutral: 0,
+            ValueSlider("Warmth", filter.appending(path: \.haloWarmth), of: $model.controls, step: 0.05, neutral: 0,
                         format: .number.precision(.fractionLength(2)).sign(strategy: .always(includingZero: false)))
                 .help("Warmer light at the glow's outer rim and cooler at its centre, over the filter's own; below 0, the reverse.")
         }
-    }
-
-    /// The range of one of this filter's settings (``Controls/ranges``).
-    private func range(_ setting: WritableKeyPath<Parameters.DiffusionFilter, Double>) -> ClosedRange<Double> {
-        Controls.range(filter.appending(path: setting))
     }
 }
 
@@ -1056,7 +1035,8 @@ private struct ValueSlider: View {
     @Environment(\.colorSchemeContrast) private var contrast
 
     init(_ title: String, value: Binding<Double>, in range: ClosedRange<Double>, step: Double, neutral: Double? = nil,
-         format: FloatingPointFormatStyle<Double>, unit: String = "", hold: ControlHold = .plain) {
+         format: FloatingPointFormatStyle<Double> = .number.precision(.fractionLength(2)), unit: String = "",
+         hold: ControlHold = .plain) {
         self.title = title
         _value = value
         self.range = range
@@ -1065,6 +1045,14 @@ private struct ValueSlider: View {
         self.format = format
         self.unit = unit
         self.hold = hold
+    }
+
+    /// For one of `controls`, across its own range (``Controls/ranges``).
+    init(_ title: String, _ control: WritableKeyPath<Controls, Double>, of controls: Binding<Controls>, step: Double,
+         neutral: Double? = nil, format: FloatingPointFormatStyle<Double> = .number.precision(.fractionLength(2)),
+         unit: String = "", hold: ControlHold = .plain) {
+        self.init(title, value: controls[dynamicMember: control], in: Controls.range(control), step: step,
+                  neutral: neutral, format: format, unit: unit, hold: hold)
     }
 
     /// The bar's coordinate space, where the drag and ``valueFrame`` are measured.
@@ -1499,7 +1487,8 @@ private struct ThumbnailStrip: View {
     @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColour
 
     init(_ title: String, value: Binding<Double>, in range: ClosedRange<Double>, step: Double,
-         format: FloatingPointFormatStyle<Double>, unit: String = "", frames: [CGImage]?,
+         format: FloatingPointFormatStyle<Double> = .number.precision(.fractionLength(2)), unit: String = "",
+         frames: [CGImage]?,
          marks: [Mark] = [], hoveredMark: Binding<Double?> = .constant(nil), hold: ControlHold = .plain) {
         self.title = title
         _value = value

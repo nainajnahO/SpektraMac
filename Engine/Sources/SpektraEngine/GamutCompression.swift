@@ -139,11 +139,10 @@ struct OutputGamutCompression {
         return OutputCompressionConstants(
             toCone: simd_float3x3(simd_double3x3(diagonal: model.dRGB) * model.m16 * (100 * rgbToXYZ)),
             fromCone: simd_float3x3(xyzToRGB * model.m16Inverse * simd_double3x3(diagonal: 1 / (100 * model.dRGB))),
-            lightnessKnee: SIMD4(SIMD3<Float>(SIMD3(knee[0], knee[1], knee[2])), spec.lightnessCompression == nil ? 0 : 1),
-            chromaKnee: SIMD4(SIMD3<Float>(SIMD3(spec.knee[0], spec.knee[1], spec.knee[2])), 0),
+            lightnessKnee: SIMD4(SIMD3<Float>(SIMD3(knee)), spec.lightnessCompression == nil ? 0 : 1),
+            chromaKnee: SIMD4(SIMD3<Float>(SIMD3(spec.knee)), 0),
             fL: Float(model.fL), nBB: Float(model.nBB), whiteA: Float(model.whiteA), cz: Float(CAM16UCS.c * model.z),
-            k: Float(50000 / 13 * CAM16UCS.nC * model.nBB), kN: Float(spow(1.64 - pow(0.29, model.n), 0.73)),
-            fLQuarter: Float(spow(model.fL, 0.25)), whiteLightness: Float(whiteLightness),
+            k: Float(model.k), kN: Float(model.kN), fLQuarter: Float(model.fLQuarter), whiteLightness: Float(whiteLightness),
             hueStart: Float(Self.hueGrid[0]), hueStep: Float(Self.hueGrid[1] - Self.hueGrid[0]))
     }
 }
@@ -169,9 +168,8 @@ extension GPU {
     /// `maxChroma` holds the compression's C_max table as floats.
     func encodeOutputCompression(_ compression: OutputGamutCompression, maxChroma: any MTLBuffer,
                                  on encoder: Encoder, rgb: any MTLTexture) -> any MTLTexture {
-        var constants = compression.kernelConstants
         encode("compress_cam16ucs", on: encoder, textures: [rgb, rgb], grid: rgb.size) {
-            $0.setBytes(&constants, length: MemoryLayout<OutputCompressionConstants>.size, index: 0)
+            $0.set(compression.kernelConstants, at: 0)
             $0.setBuffer(maxChroma, offset: 0, index: 1)
         }
         return rgb
@@ -216,6 +214,9 @@ struct CAM16UCS {
     /// N_bb, which equals N_cb.
     let nBB: Double
     let z: Double
+    /// Of the model's formulas for t and the chroma C: 50000/13 · N_c · N_cb, (1.64 − 0.29ⁿ)^0.73
+    /// and F_L^¼.
+    let k, kN, fLQuarter: Double
     /// The white's achromatic response A_w.
     let whiteA: Double
 
@@ -235,6 +236,9 @@ struct CAM16UCS {
         fL = 0.2 * k4 * (5 * luminance) + 0.1 * ((1 - k4) * (1 - k4)) * spow(5 * luminance, 1.0 / 3)
         nBB = 0.725 * spow(sdiv(1, n), 0.2)
         z = 1.48 + n.squareRoot()
+        k = 50000 / 13 * Self.nC * nBB
+        kN = spow(1.64 - pow(0.29, n), 0.73)
+        fLQuarter = spow(fL, 0.25)
         dRGB = d * whiteXYZ.y / whiteRGB + 1 - d
         whiteA = Self.achromaticResponse(Self.compress(dRGB * whiteRGB, fL: fL), nBB: nBB)
     }
@@ -247,10 +251,9 @@ struct CAM16UCS {
         let opponentB = (r + g - 2 * b) / 9
         let h = degrees(atan2(opponentB, opponentA))
         let lightness = 100 * spow(sdiv(Self.achromaticResponse(rgbA, nBB: nBB), whiteA), Self.c * z)
-        let t = (50000 / 13 * Self.nC * nBB)
-            * sdiv(eccentricity(h) * spow(opponentA * opponentA + opponentB * opponentB, 0.5), r + g + 21 * b / 20)
-        let chroma = spow(t, 0.9) * spow(lightness / 100, 0.5) * spow(1.64 - pow(0.29, n), 0.73)
-        let colourfulness = chroma * spow(fL, 0.25)
+        let t = k * sdiv(eccentricity(h) * spow(opponentA * opponentA + opponentB * opponentB, 0.5), r + g + 21 * b / 20)
+        let chroma = spow(t, 0.9) * spow(lightness / 100, 0.5) * kN
+        let colourfulness = chroma * fLQuarter
 
         let jp = (1 + 100 * Self.c1) * lightness / (1 + Self.c1 * lightness)
         let mp = (1 / Self.c2) * log1p(Self.c2 * colourfulness)
@@ -263,11 +266,10 @@ struct CAM16UCS {
         let lightness = -jab.x / (Self.c1 * jab.x - 1 - 100 * Self.c1)
         let colourfulness = expm1(hypot(jab.y, jab.z) / (1 / Self.c2)) / Self.c2
         let h = degrees(atan2(jab.z, jab.y))
-        let chroma = colourfulness / spow(fL, 0.25)
-        let t = spow(chroma / ((max(lightness, .ulpOfOne) / 100).squareRoot() * spow(1.64 - pow(0.29, n), 0.73)),
-                     1 / 0.9)
+        let chroma = colourfulness / fLQuarter
+        let t = spow(chroma / ((max(lightness, .ulpOfOne) / 100).squareRoot() * kN), 1 / 0.9)
         let achromatic = whiteA * spow(lightness / 100, 1 / (Self.c * z))
-        let p1 = sdiv(50000 / 13 * Self.nC * nBB * eccentricity(h), t)
+        let p1 = sdiv(k * eccentricity(h), t)
         let p2 = achromatic / nBB + 0.305
         let p3 = 21.0 / 20
 

@@ -26,7 +26,7 @@ final class PhotoModel {
     /// and what the metering marks found in it.
     struct Photo: Identifiable {
         /// The same through a framing: it's the file that opened.
-        var id = UUID()
+        let id: UUID
         let url: URL
         var name: String { url.lastPathComponent }
         /// What the file holds, as ``PhotoModel/key(of:)`` gives it: what its edit is kept by.
@@ -44,10 +44,21 @@ final class PhotoModel {
         /// How that's turned and cropped, the crop in whole pixels. The photo's own, apart from the
         /// controls: no preset or film's defaults has a framing, and the next photo opens whole
         /// unless it was left framed (``PhotoModel/leftAs``).
-        var framing = Framing.whole
+        let framing: Framing
 
         /// All of it, in its own pixels.
         var wholeBounds: CGRect { CGRect(x: 0, y: 0, width: wholeWidth, height: wholeHeight) }
+
+        init(_ opened: Engine.OpenedPhoto, id: UUID = UUID(), url: URL, key: String, framing: Framing) {
+            self.id = id
+            self.url = url
+            self.key = key
+            (width, height) = (opened.width, opened.height)
+            (previewWidth, previewHeight) = (opened.previewWidth, opened.previewHeight)
+            (metering, meteringOverlays) = (opened.metering, opened.meteringOverlays)
+            (wholeWidth, wholeHeight) = (opened.wholeWidth, opened.wholeHeight)
+            self.framing = framing
+        }
     }
     /// A new photo, or the open one cropped another way, stops the last render, empties the kept
     /// renders and the strips, and renders at once, showing its edit.
@@ -92,7 +103,7 @@ final class PhotoModel {
     var edit = Edit() {
         didSet {
             showsFilm = controls.scanFilm
-            isSlideFilm = films.first { $0.stock == controls.film }?.type == .positive
+            isSlideFilm = filmInfo?.type == .positive
             scheduleRender()
             if editBeforeChange == nil && edit != oldValue {
                 registerUndo(from: oldValue)
@@ -134,16 +145,18 @@ final class PhotoModel {
         (film == controls.film ? controls : controls(choosing: film)).choosing(colourModel: colourModel.other)
     }
     var colourModel: ColourModel { controls.colourModel ?? .hanatos }
-    var filmName: String { films.first { $0.stock == controls.film }?.name ?? controls.film }
-    var paperName: String { papers.first { $0.stock == controls.paper }?.name ?? controls.paper }
     var films: [ProfileInfo] { engine?.films ?? [] }
     var papers: [ProfileInfo] { engine?.papers ?? [] }
+    private var filmInfo: ProfileInfo? { films.first { $0.stock == controls.film } }
+    private var paperInfo: ProfileInfo? { papers.first { $0.stock == controls.paper } }
+    var filmName: String { filmInfo?.name ?? controls.film }
+    var paperName: String { paperInfo?.name ?? controls.paper }
     /// A black-and-white stock has one layer, so settings between or across a colour stock's
     /// three have nothing to set: the couplers' saturation on such a film, and on such a paper
     /// the tone graph's curve per colour, and the filters that balance a print's colour if the
     /// film is one too.
-    var isBlackAndWhiteFilm: Bool { films.first { $0.stock == controls.film }?.channelModel == .blackAndWhite }
-    var isBlackAndWhitePaper: Bool { papers.first { $0.stock == controls.paper }?.channelModel == .blackAndWhite }
+    var isBlackAndWhiteFilm: Bool { filmInfo?.channelModel == .blackAndWhite }
+    var isBlackAndWhitePaper: Bool { paperInfo?.channelModel == .blackAndWhite }
     /// The times a stock can be developed for, if it has a choice of them, with its standard one
     /// and the one `minutes` asks for (``Engine/developmentTimes(of:asking:)``).
     func developmentTimes(of stock: String, asking minutes: Double?) -> (measured: [Double], standard: Double, developed: Double)? {
@@ -399,12 +412,21 @@ final class PhotoModel {
         metering.ev[startingExposure.rawValue] ?? 0
     }
 
-    /// The mark whose dot the exposure is on, with `metering`'s readings: within half of a drag's
-    /// step of its reading, as ``ExposureStrip`` shows it. ``startingExposure`` first, as a dot
+    /// What a drag moves the exposure by, in stops.
+    static let exposureStep = 0.1
+
+    /// The exposure is on the dot at `reading`: within half of a drag's step, as a drag stops nearest
+    /// it there.
+    func isExposure(on reading: Double) -> Bool {
+        abs(exposureEV - reading) < Self.exposureStep / 2
+    }
+
+    /// The mark whose dot the exposure is on (``isExposure(on:)``), with `metering`'s readings.
+    /// ``startingExposure`` first, as a dot
     /// marks share is at its reading, and otherwise the first of them in ``MeteringMark``'s order.
     private func markAtExposure(_ metering: MeteringReadings) -> MeteringMark? {
         let marks = MeteringMark.allCases.filter { mark in
-            metering.ev[mark.rawValue].map { abs(exposureEV - $0) < 0.05 } ?? false
+            metering.ev[mark.rawValue].map(isExposure(on:)) ?? false
         }
         return marks.contains(startingExposure) ? startingExposure : marks.first
     }
@@ -653,12 +675,12 @@ final class PhotoModel {
     /// of them.
     func receive(_ urls: [URL]) {
         let now = ContinuousClock.now
+        var photos = urls
         if let last = handedOver, now - last.at < Self.handOverWindow {
-            handedOver = (last.photos + urls, now)
-        } else {
-            handedOver = (urls, now)
+            photos = last.photos + urls
         }
-        open(handedOver?.photos ?? urls)
+        handedOver = (photos, now)
+        open(photos)
     }
 
     /// More than one photo is open, to choose between. Not in crop mode, which a photo opening
@@ -871,10 +893,7 @@ final class PhotoModel {
                 }.value
                 guard generation == opensStarted else { return }
                 // The engine opens the photo once it's done rendering the last one: stop that.
-                stopRendering()
-                stripTask?.cancel()
-                stripTask = nil
-                stopPreloading()
+                stopEngineWork()
                 // Framed as it was left, or as it is if it's the open photo, opened again. Nothing
                 // frames the open photo while one opens, so it's the same once the engine is done.
                 let framing = (key == photo?.key ? askedFraming : leftAs[key]?.framing) ?? .whole
@@ -908,10 +927,7 @@ final class PhotoModel {
                 }
                 askedFraming = framing
                 openedAs = LeftAs(edit: edit, framing: framing)
-                photo = Photo(url: url, key: key, width: opened.width, height: opened.height,
-                              previewWidth: opened.previewWidth, previewHeight: opened.previewHeight,
-                              metering: opened.metering, meteringOverlays: opened.meteringOverlays,
-                              wholeWidth: opened.wholeWidth, wholeHeight: opened.wholeHeight, framing: framing)
+                photo = Photo(opened, url: url, key: key, framing: framing)
                 // Unless others were opened while the engine opened this one: it shows until
                 // theirs does, and they stay.
                 if let alone = access, generation == opensStarted {
@@ -1032,14 +1048,18 @@ final class PhotoModel {
     nonisolated private static func framed(_ image: CGImage, as framing: Framing, of size: CGSize) -> CGImage? {
         let bounds = CGRect(origin: .zero, size: framing.turned(size))
         let region = framing.crop ?? bounds
-        let scaled = CIImage(cgImage: image).transformed(by: CGAffineTransform(scaleX: size.width / CGFloat(image.width),
-                                                                                  y: size.height / CGFloat(image.height)))
         let space = image.colorSpace.flatMap { $0.model == .rgb ? $0 : nil } ?? CGColorSpace(name: CGColorSpace.sRGB)!
         // Core Image measures up.
-        return imageContext.createCGImage(framing.applied(to: scaled, size: size),
+        return imageContext.createCGImage(framing.applied(to: scaled(image, to: size), size: size),
                                           from: CGRect(x: region.minX, y: bounds.height - region.maxY,
                                                        width: region.width, height: region.height),
                                           format: image.bitsPerComponent > 8 ? .RGBAh : .RGBA8, colorSpace: space)
+    }
+
+    /// `image` stretched to `size`.
+    nonisolated private static func scaled(_ image: CGImage, to size: CGSize) -> CIImage {
+        CIImage(cgImage: image).transformed(by: CGAffineTransform(scaleX: size.width / CGFloat(image.width),
+                                                                  y: size.height / CGFloat(image.height)))
     }
 
     /// Frames the original and the last render while the engine frames the photo.
@@ -1184,8 +1204,7 @@ final class PhotoModel {
         guard let ratio = cropRatio else { return }
         let marked = frameIsSet ? cropSelection : cropBounds
         let width = min(marked.width, marked.height * ratio)
-        let shaped = CGRect(x: marked.midX - width / 2, y: marked.midY - width / ratio / 2,
-                            width: width, height: width / ratio)
+        let shaped = CGRect(centre: CGPoint(x: marked.midX, y: marked.midY), size: CGSize(width: width, height: width / ratio))
         guard !frameIsSet else {
             markedFraming.crop = shaped
             markedBeforeStraightening = nil
@@ -1252,7 +1271,7 @@ final class PhotoModel {
         var marked = markedFraming
         marked.angle = angle
         marked.crop = StraightenedPhoto(size: size, angle: angle)
-            .fitted(CGRect(x: middle.x - crop.width / 2, y: middle.y - crop.height / 2, width: crop.width, height: crop.height))
+            .fitted(CGRect(centre: middle, size: crop.size))
         markedFraming = marked
     }
 
@@ -1326,9 +1345,7 @@ final class PhotoModel {
         // In whole pixels: with a fraction of one at an edge, Vision found no horizon in photos
         // where it finds one otherwise.
         let size = CGSize(width: (CGFloat(image.width) * scale).rounded(), height: (CGFloat(image.height) * scale).rounded())
-        let small = CIImage(cgImage: image).transformed(by: CGAffineTransform(scaleX: size.width / CGFloat(image.width),
-                                                                                y: size.height / CGFloat(image.height)))
-        let turned = Framing(quarterTurns: quarters).applied(to: small, size: size)
+        let turned = Framing(quarterTurns: quarters).applied(to: scaled(image, to: size), size: size)
         guard let horizon = try await DetectHorizonRequest().perform(on: turned) else { return nil }
         // Vision's angle turns the photo anticlockwise to level it: a photo turned 2° clockwise
         // reads +2°.
@@ -1385,8 +1402,7 @@ final class PhotoModel {
             let photo = straightenedPhoto
             var (inside, kept) = (size, CGRect.zero)
             for _ in 0..<4 {
-                let placed = photo.fitted(CGRect(x: cropSelection.midX - inside.width / 2, y: cropSelection.midY - inside.height / 2,
-                                                 width: inside.width, height: inside.height))
+                let placed = photo.fitted(CGRect(centre: CGPoint(x: cropSelection.midX, y: cropSelection.midY), size: inside))
                 kept = CGRect(origin: CGPoint(x: placed.minX.rounded(), y: placed.minY.rounded()), size: inside)
                 if photo.contains(kept) {
                     break
@@ -1437,10 +1453,7 @@ final class PhotoModel {
         let generation = framingsStarted
         isLeavingCropMode = isCropping
         // The engine frames once it's done rendering: stop that.
-        stopRendering()
-        stripTask?.cancel()
-        stripTask = nil
-        stopPreloading()
+        stopEngineWork()
         Task {
             do {
                 let (opened, time) = try await EngineTime.measure(on: engine) { try $0.frame(framing) }
@@ -1462,10 +1475,7 @@ final class PhotoModel {
                     exposureEV = reading
                     undoManager?.enableUndoRegistration()
                 }
-                self.photo = Photo(id: shown.id, url: shown.url, key: shown.key, width: opened.width, height: opened.height,
-                                   previewWidth: opened.previewWidth, previewHeight: opened.previewHeight,
-                                   metering: opened.metering, meteringOverlays: opened.meteringOverlays,
-                                   wholeWidth: shown.wholeWidth, wholeHeight: shown.wholeHeight, framing: framing)
+                self.photo = Photo(opened, id: shown.id, url: shown.url, key: shown.key, framing: framing)
                 let what = framing == .whole ? "Showed all of" : framing.crop == nil ? "Turned" : "Cropped"
                 note("\(what) \(shown.name) (\(opened.width) × \(opened.height)) \(time.formatted())")
             } catch {
@@ -1652,6 +1662,15 @@ final class PhotoModel {
     private func stopRendering() {
         renderTask?.cancel()
         renderState = .idle
+    }
+
+    /// Stops all the engine renders for the open photo, so that what's asked of it next needn't wait:
+    /// the render under way, the strips, and a menu's choices rendered ahead.
+    private func stopEngineWork() {
+        stopRendering()
+        stripTask?.cancel()
+        stripTask = nil
+        stopPreloading()
     }
 
     /// The long side renders are reduced to: the canvas's (the preview's before it has a size).
@@ -2022,7 +2041,7 @@ final class PhotoModel {
 
     /// The exposure as the slider shows it, signed, to a tenth of a stop.
     private var exposureText: String {
-        exposureEV.formatted(.number.precision(.fractionLength(1)).sign(strategy: .always(includingZero: false)))
+        exposureEV.formatted(ExposureStrip.stops)
     }
 
     // MARK: LUTs
@@ -2342,14 +2361,14 @@ final class PhotoModel {
 
     /// What a Reset button returns its controls to, and the exposure the photo opens at.
     private var resetEdit: Edit {
-        Edit(controls: resetDefaults(for: controls.film), exposureEV: photo.map { startingExposureEV($0.metering) } ?? 0)
+        Edit(controls: resetDefaults, exposureEV: photo.map { startingExposureEV($0.metering) } ?? 0)
     }
 
     /// What a Reset button returns its controls to: the film's saved defaults, or the app's own.
     /// Saved defaults that can't be read were reported when the film was chosen, so here they're
     /// the app's own.
-    private func resetDefaults(for film: String) -> Controls {
-        savedPreset(for: film)
+    private var resetDefaults: Controls {
+        savedPreset(for: controls.film)
             .flatMap { try? Controls(preset: $0) }.map { checked($0) } ?? Controls()
     }
 
@@ -2370,8 +2389,9 @@ final class PhotoModel {
     /// Shows `error` under the window's title and logs it; for something the user asked for, also
     /// in an alert (`alert`), titled with `context`.
     private func fail(_ context: String, _ error: Error, alert: Bool = false) {
-        errorMessage = "\(context): \(error.localizedDescription)"
-        note("⚠️ \(errorMessage ?? context)")
+        let message = "\(context): \(error.localizedDescription)"
+        errorMessage = message
+        note("⚠️ \(message)")
         if alert {
             failure = Failure(title: "\(context).", message: error.localizedDescription)
         }

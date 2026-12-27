@@ -110,17 +110,17 @@ extension Parameters {
     /// What a LUT can hold: `digest_params` with `debug.deactivate_spatial_effects` and
     /// `deactivate_stochastic_effects`, and no highlight boost (it scales by the image's maximum),
     /// as `debug.lut_mode` has it, nor burn (its mask depends on the pixels around). Unlike
-    /// lut_mode it keeps the exposure and print settings, which the LUT carries.
+    /// lut_mode it keeps the exposure and print settings, which the LUT carries. What's off is at its
+    /// defaults otherwise, so settings that change nothing leave the parameters equal.
     public mutating func applyPerPixelMode() {
-        filmRender.halation.active = false
-        filmRender.halation.boostEv = 0
+        filmRender.halation = Halation(active: false, boostEv: 0)
         filmRender.dirCouplers.diffusionSizeUm = 0
-        filmRender.grain.active = false
-        printRender.glare.active = false
+        filmRender.grain = Grain(active: false)
+        printRender.glare = Glare(active: false)
         camera.lensBlurUm = 0
-        camera.diffusionFilter.active = false
+        camera.diffusionFilter = DiffusionFilter(active: false)
         enlarger.lensBlur = 0
-        enlarger.diffusionFilter.active = false
+        enlarger.diffusionFilter = DiffusionFilter(active: false)
         enlarger.burn = nil
         scanner.lensBlur = 0
         scanner.unsharpMask = [0, 0]
@@ -342,9 +342,4 @@ extension Parameters {
         filmRender.halation.halationFirstSigmaUm = [sigma, sigma, sigma]
         filmRender.halation.halationStrength = strength
     }
-}
-
-extension SIMD3 where Scalar == Double {
-    /// A per-channel parameter as Python stores it, a 3-element list.
-    init(_ values: [Double]) { self.init(values[0], values[1], values[2]) }
 }
