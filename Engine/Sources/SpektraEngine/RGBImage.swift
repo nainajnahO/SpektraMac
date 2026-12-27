@@ -149,9 +149,7 @@ extension CGImage {
     /// with grain. The file embeds the image's colour space's ICC profile, `metadata`, marked
     /// upright since the pixels are, and `record`.
     public func write(to url: URL, as type: UTType, metadata: PhotoMetadata?, record: EditRecord) throws {
-        guard let destination = CGImageDestinationCreateWithURL(url as CFURL, type.identifier as CFString, 1, nil)
-        else { throw EncodeError(url: url) }
-        try finish(destination, as: type, metadata: metadata, record: record, naming: url)
+        try encode(to: url, as: type, metadata: metadata, record: record, naming: url)
     }
 
     /// Writes the image over the file at `url`, as ``write(to:as:metadata:record:)`` encodes it, into
@@ -167,9 +165,7 @@ extension CGImage {
         // Only the app's own temporary file: removing it can't fail the save, and the system empties
         // the folder in time if it does fail.
         defer { try? FileManager.default.removeItem(at: encoded) }
-        guard let destination = CGImageDestinationCreateWithURL(encoded as CFURL, type.identifier as CFString, 1, nil)
-        else { throw EncodeError(url: url) }
-        try finish(destination, as: type, metadata: metadata, record: record, naming: url)
+        try encode(to: encoded, as: type, metadata: metadata, record: record, naming: url)
         let data = try Data(contentsOf: encoded, options: .alwaysMapped)
         let handle = try FileHandle(forWritingTo: url)
         do {
@@ -184,9 +180,11 @@ extension CGImage {
         try handle.close()
     }
 
-    /// Adds the image to `destination` with its records, and writes it, for the file at `url`.
-    private func finish(_ destination: CGImageDestination, as type: UTType, metadata: PhotoMetadata?,
-                        record: EditRecord, naming url: URL) throws {
+    /// Writes the image to `file` with its records: an error names the file at `url`, which it's for.
+    private func encode(to file: URL, as type: UTType, metadata: PhotoMetadata?, record: EditRecord,
+                        naming url: URL) throws {
+        guard let destination = CGImageDestinationCreateWithURL(file as CFURL, type.identifier as CFString, 1, nil)
+        else { throw EncodeError(url: url) }
         var properties = metadata?.properties ?? [:]
         properties[kCGImagePropertyOrientation] = 1
         if type.conforms(to: .jpeg) {

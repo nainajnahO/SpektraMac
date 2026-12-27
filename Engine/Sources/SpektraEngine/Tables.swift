@@ -29,9 +29,14 @@ public struct Tables: Decodable, Sendable {
         public let gamma: Double?
     }
 
+    /// XYZ of an illuminant spectrum under the CMFs, unnormalised.
+    func xyz(of spectrum: [Double]) -> SIMD3<Double> {
+        zip(spectrum, cmfs).reduce(.zero) { $0 + $1.0 * $1.1 }
+    }
+
     /// xy chromaticity of an illuminant spectrum under the CMFs (`_illuminant_to_xy`).
     public func chromaticity(of spectrum: [Double]) -> SIMD2<Double> {
-        let xyz = zip(spectrum, cmfs).reduce(SIMD3<Double>.zero) { $0 + $1.0 * $1.1 }
+        let xyz = xyz(of: spectrum)
         return SIMD2(xyz.x, xyz.y) / xyz.sum()
     }
 

@@ -5,7 +5,7 @@ import MetalPerformanceShaders
 /// Host side of `Shaders/Blur.metal`. Sigmas are in pixels, one per channel.
 extension GPU {
     /// Spektrafilm's `fast_gaussian_filter`: per channel, σ ≤ 0 leaves the channel alone, σ < 3
-    /// runs a separable FIR (radius `Int(truncate·σ + 0.5)`, reflected edges), σ ≥ 3 the Young–van
+    /// runs a separable FIR (radius `Int(3σ + 0.5)`, reflected edges), σ ≥ 3 the Young–van
     /// Vliet recursive filter (replicated edges). Channels on another path pass through unchanged.
     ///
     /// When every channel takes the same σ ≥ 3 (halation's bounces, the couplers' diffusion), Apple's
@@ -16,7 +16,7 @@ extension GPU {
     /// to 5 of 255 levels inside the image and 20 on the rows at the border, with no difference to
     /// see side by side at 100 %.
     public func encodeGaussianBlur(on encoder: Encoder, input: any MTLTexture,
-                                   output: any MTLTexture, sigma: SIMD3<Double>, truncate: Double = 3) {
+                                   output: any MTLTexture, sigma: SIMD3<Double>) {
         let onFIR = (0..<3).map { sigma[$0] > 0 && sigma[$0] < 3 }
         let onIIR = (0..<3).map { sigma[$0] >= 3 }
         guard onFIR.contains(true) || onIIR.contains(true) else {
@@ -39,8 +39,7 @@ extension GPU {
         let scratch = makeTexture(like: output)
         var source = input
         if onFIR.contains(true) {
-            encodeFIR(on: encoder, input: source, scratch: scratch, output: output, sigma: sigma, channels: onFIR,
-                      truncate: truncate)
+            encodeFIR(on: encoder, input: source, scratch: scratch, output: output, sigma: sigma, channels: onFIR)
             source = output
         }
         if onIIR.contains(true) {
@@ -52,13 +51,13 @@ extension GPU {
     /// Spektrafilm's `fast_exponential_filter` (3 Gaussians): approximates convolving each channel
     /// with exp(−r/λ)/(2πλ²) by a fixed mixture of Gaussians with σ_k = ratio_k · λ.
     public func encodeExponentialBlur(on encoder: Encoder, input: any MTLTexture,
-                                      output: any MTLTexture, decay: SIMD3<Double>, truncate: Double = 3) {
+                                      output: any MTLTexture, decay: SIMD3<Double>) {
         // (amplitude, σ/λ), copied from _EXPONENTIAL_GAUSSIAN_FITS[3]; amplitudes sum to 1.
         let mixture: [(amplitude: Double, ratio: Double)] = [(0.1633, 0.5360), (0.6496, 1.5236), (0.1870, 2.7684)]
         let component = makeTexture(like: output)
         let sum = input === output ? makeTexture(like: output) : output
         for (index, term) in mixture.enumerated() {
-            encodeGaussianBlur(on: encoder, input: input, output: component, sigma: decay * term.ratio, truncate: truncate)
+            encodeGaussianBlur(on: encoder, input: input, output: component, sigma: decay * term.ratio)
             if index == 0 {
                 encodeScale(on: encoder, input: component, output: sum, by: term.amplitude)
             } else {
@@ -74,18 +73,17 @@ extension GPU {
     /// `a · weightA + b · weightB`, per channel, in one pass: blends, sums and differences.
     public func encodeWeightedSum(on encoder: Encoder, _ a: any MTLTexture, times weightA: SIMD3<Double>,
                                   plus b: any MTLTexture, times weightB: SIMD3<Double>, output: any MTLTexture) {
-        var (weightA, weightB) = (SIMD3<Float>(weightA), SIMD3<Float>(weightB))
         encode("weighted_sum", on: encoder, textures: [a, b, output], grid: output.size) {
-            $0.setBytes(&weightA, length: MemoryLayout<SIMD3<Float>>.size, index: 0)
-            $0.setBytes(&weightB, length: MemoryLayout<SIMD3<Float>>.size, index: 1)
+            $0.set(SIMD3<Float>(weightA), at: 0)
+            $0.set(SIMD3<Float>(weightB), at: 1)
         }
     }
 
     private func encodeFIR(on encoder: Encoder, input: any MTLTexture, scratch: any MTLTexture,
-                           output: any MTLTexture, sigma: SIMD3<Double>, channels: [Bool], truncate: Double) {
+                           output: any MTLTexture, sigma: SIMD3<Double>, channels: [Bool]) {
         // _gaussian_kernel_1d in f64; a channel off this path gets the identity (one tap of 1).
-        let radii = (0..<3).map { channels[$0] ? Int(truncate * sigma[$0] + 0.5) : 0 }
-        var radius = Int32(radii.max()!)
+        let radii = (0..<3).map { channels[$0] ? Int(3 * sigma[$0] + 0.5) : 0 }
+        let radius = Int32(radii.max()!)
         var taps = [SIMD4<Float>](repeating: .zero, count: 2 * Int(radius) + 1)
         for channel in 0..<3 {
             let r = radii[channel]
@@ -99,8 +97,8 @@ extension GPU {
         }
         for (kernel, source, destination) in [("fir_vertical", input, scratch), ("fir_horizontal", scratch, output)] {
             encode(kernel, on: encoder, textures: [source, destination], grid: destination.size) {
-                $0.setBytes(taps, length: taps.count * MemoryLayout<SIMD4<Float>>.stride, index: 0)
-                $0.setBytes(&radius, length: 4, index: 1)
+                $0.set(array: taps, at: 0)
+                $0.set(radius, at: 1)
             }
         }
     }
@@ -132,7 +130,7 @@ extension GPU {
                       ("yvv_columns_forward", output, scratch, input.width), ("yvv_columns_backward", scratch, output, input.width)]
         for (kernel, source, destination, lines) in sweeps {
             encode(kernel, on: encoder, textures: [source, destination], grid: MTLSize(width: lines, height: 1, depth: 1)) {
-                $0.setBytes(coefficients, length: coefficients.count * MemoryLayout<SIMD4<Float>>.stride, index: 0)
+                $0.set(array: coefficients, at: 0)
             }
         }
     }

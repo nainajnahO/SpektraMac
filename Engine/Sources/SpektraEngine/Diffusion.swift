@@ -20,7 +20,7 @@ extension GPU {
     /// whose FFT fits, the PSF taken at that scale's pixel size, and the glow read back bilinearly.
     public func encodeDiffusionFilter(on encoder: Encoder, input: any MTLTexture, filter: Parameters.DiffusionFilter,
                                       pixelSizeUm: Double, maxSamples: Int = GPU.maxFFTSamples) -> any MTLTexture {
-        var amount = Float(filter.scatterFraction)
+        let amount = Float(filter.scatterFraction)
         guard filter.active, filter.spatialScale > 0, amount > 0 else { return input }
         let shape = filter.filterFamily.shape
         let bloomMaxUm = shape.bloom.lambdaUm * shape.bloom.spread * filter.spatialScale
@@ -46,20 +46,19 @@ extension GPU {
         for channel in 0..<3 {
             // (1/λ, weight / (2πλ²)) per exponential.
             let terms = components.map { SIMD2<Float>(Float(1 / $0.lambda), Float($0.weight[channel] / (2 * .pi * $0.lambda * $0.lambda))) }
-            var (count, channel) = (UInt32(terms.count), UInt32(channel))
             encode("diffusion_psf", on: encoder, textures: [], grid: grid) {
                 $0.setBuffer(psf, offset: 0, index: 0)
-                $0.setBytes(&size, length: MemoryLayout<SIMD2<UInt32>>.size, index: 1)
-                $0.setBytes(&radius, length: 4, index: 2)
-                $0.setBytes(terms, length: terms.count * MemoryLayout<SIMD2<Float>>.stride, index: 3)
-                $0.setBytes(&count, length: 4, index: 4)
+                $0.set(size, at: 1)
+                $0.set(radius, at: 2)
+                $0.set(array: terms, at: 3)
+                $0.set(UInt32(terms.count), at: 4)
             }
             encode("diffusion_pad", on: encoder, textures: [input], grid: grid) {
                 $0.setBuffer(signal, offset: 0, index: 0)
-                $0.setBytes(&size, length: MemoryLayout<SIMD2<UInt32>>.size, index: 1)
-                $0.setBytes(&radius, length: 4, index: 2)
-                $0.setBytes(&channel, length: 4, index: 3)
-                $0.setBytes(&scale, length: 4, index: 4)
+                $0.set(size, at: 1)
+                $0.set(radius, at: 2)
+                $0.set(UInt32(channel), at: 3)
+                $0.set(scale, at: 4)
             }
             let convolution = fftConvolution(width: Int(size.x), height: Int(size.y))
             encoder.encodeCommands {
@@ -67,11 +66,11 @@ extension GPU {
             }
             encode("diffusion_blend", on: encoder, textures: [input], grid: input.size) {
                 $0.setBuffer(blurred, offset: 0, index: 0)
-                $0.setBytes(&size, length: MemoryLayout<SIMD2<UInt32>>.size, index: 1)
-                $0.setBytes(&radius, length: 4, index: 2)
-                $0.setBytes(&channel, length: 4, index: 3)
-                $0.setBytes(&amount, length: 4, index: 4)
-                $0.setBytes(&scale, length: 4, index: 5)
+                $0.set(size, at: 1)
+                $0.set(radius, at: 2)
+                $0.set(UInt32(channel), at: 3)
+                $0.set(amount, at: 4)
+                $0.set(scale, at: 5)
             }
         }
         return input
@@ -176,8 +175,7 @@ extension Parameters.DiffusionFilter {
     func components(pixelSizeUm: Double) -> [(lambda: Double, weight: SIMD3<Double>)] {
         let shape = filterFamily.shape
         let scale = max(spatialScale, 1e-6) / pixelSizeUm
-        let core = shape.core.expanded(bloom: false), halo = shape.halo.expanded(bloom: false)
-        let bloom = shape.bloom.expanded(bloom: true)
+        let (core, halo, bloom) = (shape.core.expanded(), shape.halo.expanded(), shape.bloom.expanded())
         let haloChannels = Family.haloChannelWeights(halo.weights, warmth: shape.haloWarmthBase + haloWarmth)
         func lambda(_ um: Double) -> Double { max(um * scale, 1e-6) }
         return zip(core.lambdas, core.weights).map { (lambda($0), SIMD3(repeating: shape.coreWeight * $1)) }
@@ -202,19 +200,20 @@ extension Parameters.DiffusionFilter.Family {
     }
 
     /// A group's decay lengths: `count` on a geometric progression from `lambdaUm / spread` to
-    /// `lambdaUm · spread`; a bloom's weighted by λ^(2 − alpha), so it falls off as r^−alpha.
+    /// `lambdaUm · spread`, weighted by λ^(2 − alpha): evenly at 2, and a bloom's so that it falls off
+    /// as r^−alpha.
     struct Group {
         let lambdaUm: Double
         let spread: Double
         let count: Int
-        var alpha = 3.0
+        var alpha = 2.0
 
         /// `_expand_group`: the decay lengths in µm and their weights, summing to 1.
-        func expanded(bloom: Bool) -> (lambdas: [Double], weights: [Double]) {
+        func expanded() -> (lambdas: [Double], weights: [Double]) {
             guard count > 1 && spread > 1 else { return ([lambdaUm], [1]) }
             let (low, high) = (log(lambdaUm / spread), log(lambdaUm * spread))
             let lambdas = (0..<count).map { exp(low + (high - low) * Double($0) / Double(count - 1)) }
-            let weights = bloom ? lambdas.map { pow($0, 2 - alpha) } : Array(repeating: 1.0, count: count)
+            let weights = lambdas.map { pow($0, 2 - alpha) }
             let total = weights.reduce(0, +)
             return (lambdas, weights.map { $0 / total })
         }

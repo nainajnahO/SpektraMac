@@ -185,11 +185,11 @@ public struct Simulation {
             throw UnknownColourSpace(name: parameters.io.outputColorSpace)
         }
         let scanLight = tables.illuminants[scanned.info.viewingIlluminant]!
-        let normalization = zip(scanLight, tables.cmfs).reduce(0) { $0 + $1.0 * $1.1.y }
+        let scanXYZ = tables.xyz(of: scanLight)
         let scanBands = validBands(scanned)
         scanDyeBands = scanBands.map { SIMD4(SIMD3<Float>(scanned.data.channelDensity[$0]), Float(scanned.data.baseDensity[$0])) }
-        scanCMFBands = scanBands.map { SIMD4(SIMD3<Float>(scanLight[$0] * tables.cmfs[$0] / normalization), 0) }
-        scanWhite = zip(scanLight, tables.cmfs).reduce(SIMD3<Double>.zero) { $0 + $1.0 * $1.1 } / normalization
+        scanCMFBands = scanBands.map { SIMD4(SIMD3<Float>(scanLight[$0] * tables.cmfs[$0] / scanXYZ.y), 0) }
+        scanWhite = scanXYZ / scanXYZ.y
         outputColourSpace = outputSpace
         scanToOutput = simd_double3x3(rows: outputSpace.xyzToRGB)
             * vonKries(from: SIMD2(scanWhite.x, scanWhite.y) / scanWhite.sum(), to: outputSpace.whitepoint,
@@ -251,15 +251,15 @@ public struct Simulation {
     public func encodeExpose(_ rgb: any MTLTexture, on encoder: Encoder) -> any MTLTexture {
         // `light` holds the current result; each step that can works on it in place.
         var light = intermediate(width: rgb.width, height: rgb.height)
-        var matrix = simd_float3x3(inputToXYZ)
-        var transfer = parameters.io.inputCctfDecoding ? inputColourSpace.transferIndex : 0
-        var gamma = Float(inputColourSpace.gamma ?? 1)
-        var exposure = Float(pow(2, parameters.camera.exposureCompensationEv))
+        let matrix = simd_float3x3(inputToXYZ)
+        let transfer = parameters.io.inputCctfDecoding ? inputColourSpace.transferIndex : 0
+        let gamma = Float(inputColourSpace.gamma ?? 1)
+        let exposure = Float(pow(2, parameters.camera.exposureCompensationEv))
         gpu.encode("hanatos2025_raw", on: encoder, textures: [rgb, light, filmingLUT], grid: light.size) {
-            $0.setBytes(&matrix, length: MemoryLayout<simd_float3x3>.size, index: 0)
-            $0.setBytes(&transfer, length: 4, index: 1)
-            $0.setBytes(&gamma, length: 4, index: 2)
-            $0.setBytes(&exposure, length: 4, index: 3)
+            $0.set(matrix, at: 0)
+            $0.set(transfer, at: 1)
+            $0.set(gamma, at: 2)
+            $0.set(exposure, at: 3)
         }
         let halation = parameters.filmRender.halation
         let pixelSizeUm = pixelSizeUm(of: rgb)
@@ -373,22 +373,21 @@ extension Simulation {
                                                intermediate(width: width, height: height))
         for layer in 0..<3 {
             let share = layerMaxima[layer] / total
-            var layerFog = SIMD3<Float>(share * fog)
-            var layerMax = SIMD3<Float>(layerMaxima[layer] + share * fog)
+            let layerFog = SIMD3<Float>(share * fog)
+            let layerMax = SIMD3<Float>(layerMaxima[layer] + share * fog)
             let particleCount = pixelSizeUm * pixelSizeUm * share / (particleArea * grain.particleScaleLayers[layer])
-            var particles = SIMD3<Float>(particleCount)
-            var uniformity = SIMD3<Float>(SIMD3(grain.uniformity))
-            var (seed, index) = (Self.seed, UInt32(layer))
+            let particles = SIMD3<Float>(particleCount)
+            let uniformity = SIMD3<Float>(SIMD3(grain.uniformity))
             gpu.encodeInterpolate(on: encoder, input: source, output: layerDensity, axis: axis,
                                   values: layers.map { $0[layer] })
             let grainOut = layer == 0 ? sum : layerGrain
             gpu.encode("grain_layer", on: encoder, textures: [layerDensity, grainOut], grid: grainOut.size) {
-                $0.setBytes(&layerFog, length: MemoryLayout<SIMD3<Float>>.size, index: 0)
-                $0.setBytes(&layerMax, length: MemoryLayout<SIMD3<Float>>.size, index: 1)
-                $0.setBytes(&particles, length: MemoryLayout<SIMD3<Float>>.size, index: 2)
-                $0.setBytes(&uniformity, length: MemoryLayout<SIMD3<Float>>.size, index: 3)
-                $0.setBytes(&seed, length: 4, index: 4)
-                $0.setBytes(&index, length: 4, index: 5)
+                $0.set(layerFog, at: 0)
+                $0.set(layerMax, at: 1)
+                $0.set(particles, at: 2)
+                $0.set(uniformity, at: 3)
+                $0.set(Self.seed, at: 4)
+                $0.set(UInt32(layer), at: 5)
             }
             if grain.blurDyeCloudsUm > 0 {
                 // In pixels, as Python passes it: blur_dye_clouds_um · √(d_max / n).
@@ -407,12 +406,11 @@ extension Simulation {
         let clumpingDeviation = grain.microStructure[1] * 0.001 / pixelSizeUm
         if clumpingDeviation > 0.05 {
             let sigma2 = log(1 + clumpingDeviation * clumpingDeviation)
-            var muSigma = SIMD2<Float>(Float(-sigma2 / 2), Float(sigma2.squareRoot()))
-            var seed = Self.seed
+            let muSigma = SIMD2<Float>(Float(-sigma2 / 2), Float(sigma2.squareRoot()))
             var clumping = intermediate(width: width, height: height)
             gpu.encode("lognormal_rgb", on: encoder, textures: [clumping], grid: clumping.size) {
-                $0.setBytes(&seed, length: 4, index: 0)
-                $0.setBytes(&muSigma, length: MemoryLayout<SIMD2<Float>>.size, index: 1)
+                $0.set(Self.seed, at: 0)
+                $0.set(muSigma, at: 1)
             }
             if clumpingBlur > 0.4 {
                 let blurred = intermediate(width: width, height: height)
@@ -449,21 +447,20 @@ extension Simulation {
                                   on encoder: Encoder) -> any MTLTexture {
         let output = gpu.makeTexture(width: cmy.width, height: cmy.height)
         let filter = parameters.enlarger.diffusionFilter
-        var bandCount = UInt32(printFilmBands.count)
-        var factors = SIMD2<Float>(Float(printExposureFactor), Float(parameters.enlarger.printExposure))
-        var preflash = SIMD3<Float>(preflashRaw)
+        let factors = SIMD2<Float>(Float(printExposureFactor), Float(parameters.enlarger.printExposure))
+        let preflash = SIMD3<Float>(preflashRaw)
         // Without a mask, 0 stops: the kernel leaves the burn out (and reads `cmy` in the mask's place).
-        var burnStops = burnMask == nil ? 0 : Float(parameters.enlarger.burn?.stops ?? 0)
+        let burnStops = burnMask == nil ? 0 : Float(parameters.enlarger.burn?.stops ?? 0)
         // The filter spreads the exposure itself, so the kernel leaves the log to after it.
-        var linear = UInt32(filter.active ? 1 : 0)
+        let linear = UInt32(filter.active ? 1 : 0)
         gpu.encode("print_exposure", on: encoder, textures: [cmy, output, burnMask ?? cmy], grid: output.size) {
-            $0.setBytes(printFilmBands, length: printFilmBands.count * MemoryLayout<SIMD4<Float>>.stride, index: 0)
-            $0.setBytes(printPaperBands, length: printPaperBands.count * MemoryLayout<SIMD4<Float>>.stride, index: 1)
-            $0.setBytes(&bandCount, length: 4, index: 2)
-            $0.setBytes(&factors, length: MemoryLayout<SIMD2<Float>>.size, index: 3)
-            $0.setBytes(&preflash, length: MemoryLayout<SIMD3<Float>>.size, index: 4)
-            $0.setBytes(&linear, length: 4, index: 5)
-            $0.setBytes(&burnStops, length: 4, index: 6)
+            $0.set(array: printFilmBands, at: 0)
+            $0.set(array: printPaperBands, at: 1)
+            $0.set(UInt32(printFilmBands.count), at: 2)
+            $0.set(factors, at: 3)
+            $0.set(preflash, at: 4)
+            $0.set(linear, at: 5)
+            $0.set(burnStops, at: 6)
         }
         guard filter.active else { return output }
         gpu.encodeLogExposure(on: encoder, input: gpu.encodeDiffusionFilter(on: encoder, input: output, filter: filter,
@@ -493,9 +490,8 @@ extension Simulation {
             MPSImageLanczosScale(device: gpu.device).encode(commandBuffer: $0, sourceTexture: logExposure,
                                                             destinationTexture: small)
         }
-        var threshold = Float(burn.threshold)
         gpu.encode("burn_threshold", on: encoder, textures: [small, bright], grid: small.size) {
-            $0.setBytes(&threshold, length: 4, index: 0)
+            $0.set(Float(burn.threshold), at: 0)
         }
         // A window of 9 of the 256 pixels (3.5 % of the long side); ε in (log10 exposure)²: edges
         // under about 0.2 stops are smoothed over.
@@ -554,11 +550,10 @@ extension Simulation {
     /// Not ported: the scanner's black/white correction (off by default).
     public func encodeDensityToRGB(_ cmy: any MTLTexture, on encoder: Encoder) -> any MTLTexture {
         let xyz = gpu.makeTexture(width: cmy.width, height: cmy.height)
-        var bandCount = UInt32(scanDyeBands.count)
         gpu.encode("scan_xyz", on: encoder, textures: [cmy, xyz], grid: xyz.size) {
-            $0.setBytes(scanDyeBands, length: scanDyeBands.count * MemoryLayout<SIMD4<Float>>.stride, index: 0)
-            $0.setBytes(scanCMFBands, length: scanCMFBands.count * MemoryLayout<SIMD4<Float>>.stride, index: 1)
-            $0.setBytes(&bandCount, length: 4, index: 2)
+            $0.set(array: scanDyeBands, at: 0)
+            $0.set(array: scanCMFBands, at: 1)
+            $0.set(UInt32(scanDyeBands.count), at: 2)
         }
         // add_glare: only on prints (Python passes no glare when scanning film).
         let glare = parameters.printRender.glare
@@ -603,14 +598,14 @@ extension Simulation {
         // RGB → XYZ → RGB: up to 9e-5 off the identity where colour's XYZ → RGB matrix is the
         // rounded published one (sRGB, Adobe RGB, ProPhoto). Its CAT02 between the space's white
         // and itself is the identity up to rounding, so left out.
-        var matrix = simd_float3x3(simd_double3x3(rows: outputColourSpace.xyzToRGB)
+        let matrix = simd_float3x3(simd_double3x3(rows: outputColourSpace.xyzToRGB)
                                    * simd_double3x3(rows: outputColourSpace.rgbToXYZ))
-        var transfer = outputColourSpace.transferIndex
-        var gamma = Float(1 / (outputColourSpace.gamma ?? 1))
+        let transfer = outputColourSpace.transferIndex
+        let gamma = Float(1 / (outputColourSpace.gamma ?? 1))
         gpu.encode("encode_rgb", on: encoder, textures: [rgb, rgb], grid: rgb.size) {
-            $0.setBytes(&matrix, length: MemoryLayout<simd_float3x3>.size, index: 0)
-            $0.setBytes(&transfer, length: 4, index: 1)
-            $0.setBytes(&gamma, length: 4, index: 2)
+            $0.set(matrix, at: 0)
+            $0.set(transfer, at: 1)
+            $0.set(gamma, at: 2)
         }
         return rgb
     }
@@ -653,12 +648,11 @@ extension GPU {
                            glare: Parameters.Glare, seed: UInt32) -> any MTLTexture {
         let (mean, deviation) = (glare.percent, glare.roughness * glare.percent)
         let sigma2 = log(1 + deviation * deviation / (mean * mean))
-        var muSigma = SIMD2<Float>(Float(log(mean) - sigma2 / 2), Float(sigma2.squareRoot()))
-        var seed = seed
+        let muSigma = SIMD2<Float>(Float(log(mean) - sigma2 / 2), Float(sigma2.squareRoot()))
         let amount = makeTexture(width: width, height: height)
         encode("glare_lognormal", on: encoder, textures: [amount], grid: amount.size) {
-            $0.setBytes(&seed, length: 4, index: 0)
-            $0.setBytes(&muSigma, length: MemoryLayout<SIMD2<Float>>.size, index: 1)
+            $0.set(seed, at: 0)
+            $0.set(muSigma, at: 1)
         }
         guard glare.blur > 0 else { return amount }
         let blurred = makeTexture(width: width, height: height)

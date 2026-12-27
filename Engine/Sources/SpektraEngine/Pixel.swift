@@ -15,12 +15,11 @@ extension GPU {
             return SIMD3(dx.x != 0 ? 1 / dx.x : 0, dx.y != 0 ? 1 / dx.y : 0, dx.z != 0 ? 1 / dx.z : 0)
         }
         func floats(_ rows: [SIMD3<Double>]) -> [Float] { rows.flatMap { [Float($0.x), Float($0.y), Float($0.z)] } }
-        var count = UInt32(axis.count)
         encode("interpolate_curves", on: encoder, textures: [input, output], grid: output.size) {
-            $0.setBytes(floats(axis), length: axis.count * 12, index: 0)
-            $0.setBytes(floats(values), length: values.count * 12, index: 1)
-            $0.setBytes(floats(inverseDx), length: inverseDx.count * 12, index: 2)
-            $0.setBytes(&count, length: 4, index: 3)
+            $0.set(array: floats(axis), at: 0)
+            $0.set(array: floats(values), at: 1)
+            $0.set(array: floats(inverseDx), at: 2)
+            $0.set(UInt32(axis.count), at: 3)
         }
     }
 
@@ -39,9 +38,8 @@ extension GPU {
     /// `input * factor`, per channel.
     public func encodeScale(on encoder: Encoder, input: any MTLTexture,
                             output: any MTLTexture, by factor: SIMD3<Double>) {
-        var factor = SIMD3<Float>(factor)
         encode("scale_rgb", on: encoder, textures: [input, output], grid: output.size) {
-            $0.setBytes(&factor, length: MemoryLayout<SIMD3<Float>>.size, index: 0)
+            $0.set(SIMD3<Float>(factor), at: 0)
         }
     }
 
@@ -54,11 +52,10 @@ extension GPU {
     /// `matrix · rgb + offset` per pixel; `rows` is the matrix as NumPy writes it.
     public func encodeMatrix(on encoder: Encoder, input: any MTLTexture,
                              output: any MTLTexture, rows: [SIMD3<Double>], offset: SIMD3<Double> = .zero) {
-        var matrix = simd_float3x3(rows: rows.map { SIMD3<Float>($0) })
-        var offset = SIMD3<Float>(offset)
+        let matrix = simd_float3x3(rows: rows.map { SIMD3<Float>($0) })
         encode("matrix_rgb", on: encoder, textures: [input, output], grid: output.size) {
-            $0.setBytes(&matrix, length: MemoryLayout<simd_float3x3>.size, index: 0)
-            $0.setBytes(&offset, length: MemoryLayout<SIMD3<Float>>.size, index: 1)
+            $0.set(matrix, at: 0)
+            $0.set(SIMD3<Float>(offset), at: 1)
         }
     }
 }

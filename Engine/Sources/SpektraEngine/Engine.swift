@@ -570,8 +570,7 @@ public actor Engine {
             gpu.heap = nil
         }
         fullSizeMemory = nil
-        photo?.full.exposure = nil
-        photo?.full.film = nil
+        photo?.full.releaseSteps()
     }
 
     /// When memory runs low: lets all the memory set aside for renders go, the screen's too, with
@@ -582,12 +581,9 @@ public actor Engine {
             gpu.heap = nil
         }
         screenMemory = nil
-        photo?.preview.exposure = nil
-        photo?.preview.film = nil
-        photo?.thumbnail?.exposure = nil
-        photo?.thumbnail?.film = nil
-        photo?.reduced.exposure = nil
-        photo?.reduced.film = nil
+        photo?.preview.releaseSteps()
+        photo?.thumbnail?.releaseSteps()
+        photo?.reduced.releaseSteps()
     }
 
     /// The open photo on the GPU, at full size, as its preview and as its thumbnail.
@@ -609,6 +605,10 @@ public actor Engine {
         let texture: any MTLTexture
         var exposure: Step?
         var film: Step?
+
+        mutating func releaseSteps() {
+            (exposure, film) = (nil, nil)
+        }
     }
 
     /// A step's result and what it was made from: the film, the parameters it reads and the
@@ -621,6 +621,8 @@ public actor Engine {
         }
         let key: Key
         let texture: any MTLTexture
+        /// Of the preview's film exposure, once a tone graph has counted it (``ToneGraph/histogram``).
+        var histogram: [SIMD3<Float>]?
 
         /// The keys of the film's exposure and of the developed film for `controls`, rendered with
         /// `parameters` at `exposureEV`.
@@ -642,7 +644,7 @@ public actor Engine {
         public let previewHeight: Int
         /// The preview's metering readings, as the controls show them.
         public let metering: MeteringReadings
-        /// Each mark's region, for the canvas to tint (``MeteringRegions/overlays(for:width:height:maxSize:)``).
+        /// Each mark's region, for the canvas to tint (``MeteringRegions/overlays(for:width:height:)``).
         public let meteringOverlays: [MeteringMark: CGImage]
     }
 
@@ -700,9 +702,8 @@ public actor Engine {
             return whole
         }
         let framed = gpu.makeReadableTexture(width: Int(region.width), height: Int(region.height))
-        // Core Image puts a texture's first row at the bottom, and measures up from there.
-        let upright = CIImage(mtlTexture: whole, options: [.colorSpace: RGBImage.workingColorSpace])!.oriented(.downMirrored)
-        try render(framing.applied(to: upright, size: size),
+        // Core Image measures up.
+        try render(framing.applied(to: upright(whole), size: size),
                    from: CGRect(x: region.minX, y: bounds.height - region.maxY, width: region.width, height: region.height),
                    into: framed)
         return framed
@@ -727,8 +728,7 @@ public actor Engine {
         let metering = MeteringReadings(luminance: luminance.y, width: luminance.width, height: luminance.height,
                                         regions: regions)
         let previewImage = PhotoImage(texture: preview)
-        photo = Photo(whole: whole, full: full === preview ? previewImage : PhotoImage(texture: full),
-                      preview: previewImage, reduced: previewImage)
+        photo = Photo(whole: whole, full: PhotoImage(texture: full), preview: previewImage, reduced: previewImage)
         return OpenedPhoto(width: width, height: height, wholeWidth: whole.width, wholeHeight: whole.height,
                            previewWidth: preview.width, previewHeight: preview.height,
                            metering: metering, meteringOverlays: regions.overlays(for: metering, width: width, height: height))
@@ -744,9 +744,7 @@ public actor Engine {
     /// (Lanczos), or `full` itself if it's no larger.
     private func scaled(_ full: any MTLTexture, toLongSide longSide: Int) throws -> any MTLTexture {
         guard max(full.width, full.height) > longSide else { return full }
-        // Core Image puts a texture's first row at the bottom.
-        let source = CIImage(mtlTexture: full, options: [.colorSpace: RGBImage.workingColorSpace])!
-        let scaled = RGBImage.scaledDown(source.oriented(.downMirrored), maxPixels: longSide)
+        let scaled = RGBImage.scaledDown(try upright(full), maxPixels: longSide)
         let texture = gpu.makeReadableTexture(width: Int(scaled.extent.width), height: Int(scaled.extent.height))
         try render(scaled, from: scaled.extent, into: texture)
         return texture
@@ -756,16 +754,25 @@ public actor Engine {
     /// sRGB at most 1024 px on the long side.
     private func visionView(of preview: any MTLTexture, exposure: Double) throws -> CGImage {
         let scale = min(1, 1024 / Double(max(preview.width, preview.height)))
-        // Core Image puts a texture's first row at the bottom.
-        let view = CIImage(mtlTexture: preview, options: [.colorSpace: RGBImage.workingColorSpace])!
-            .oriented(.downMirrored)
+        let view = try upright(preview)
             .applyingFilter("CIExposureAdjust", parameters: [kCIInputEVKey: exposure])
             .transformed(by: CGAffineTransform(scaleX: scale, y: scale))
-        guard let image = context.createCGImage(view, from: view.extent.integral, format: .RGBA8,
-                                                colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!) else {
+        return try draw(view, from: view.extent.integral, in: CGColorSpace(name: CGColorSpace.sRGB)!)
+    }
+
+    /// `texture`, whose values are in `colorSpace` (`NSNull` for none), for Core Image, which puts a
+    /// texture's first row at the bottom.
+    private func upright(_ texture: any MTLTexture, in colorSpace: Any = RGBImage.workingColorSpace) throws -> CIImage {
+        guard let image = CIImage(mtlTexture: texture, options: [.colorSpace: colorSpace]) else { throw DisplayError() }
+        return image.oriented(.downMirrored)
+    }
+
+    /// `region` of `image` as an 8-bit image in `colorSpace`.
+    private func draw(_ image: CIImage, from region: CGRect, in colorSpace: CGColorSpace) throws -> CGImage {
+        guard let drawn = context.createCGImage(image, from: region, format: .RGBA8, colorSpace: colorSpace) else {
             throw DisplayError()
         }
-        return image
+        return drawn
     }
 
     /// Renders `region` of `image` into `texture`, top row first, in the working colour space.
@@ -780,7 +787,7 @@ public actor Engine {
     /// film itself. Throws `CancellationError` when the task is cancelled.
     /// At `exposureEV` stops over the photo as shot.
     public func render(controls: Controls, exposureEV: Double = 0, mode: RenderMode) throws -> RGBImage {
-        let output = try renderTexture(controls: controls, exposureEV: exposureEV, mode: mode).output
+        let output = try renderTexture(controls: controls, exposureEV: exposureEV, mode: mode)
         return RGBImage(width: output.width, height: output.height, pixels: gpu.download(output))
     }
 
@@ -799,7 +806,7 @@ public actor Engine {
                 releaseFullSizeMemory()
             }
         }
-        return try gpu.image(of: renderTexture(controls: controls, exposureEV: exposureEV, mode: .export).output,
+        return try gpu.image(of: renderTexture(controls: controls, exposureEV: exposureEV, mode: .export),
                              bits: type.conforms(to: .jpeg) ? 8 : 16, colorSpace: Self.exportColorSpace)
     }
 
@@ -809,17 +816,9 @@ public actor Engine {
     /// that comes back from it.
     public func display(controls: Controls, exposureEV: Double = 0, mode: RenderMode, maxPixels: Int = maxSide) throws
         -> CGImage {
-        let output = try renderTexture(controls: controls, exposureEV: exposureEV, mode: mode).output
-        // Core Image puts a texture's first row at the bottom.
-        guard let image = CIImage(mtlTexture: output, options: [.colorSpace: Self.outputColorSpace]) else {
-            throw DisplayError()
-        }
-        let scaled = RGBImage.scaledDown(image.oriented(.downMirrored), maxPixels: maxPixels)
-        guard let display = context.createCGImage(scaled, from: scaled.extent, format: .RGBA8,
-                                                         colorSpace: CGColorSpace(name: CGColorSpace.displayP3)!) else {
-            throw DisplayError()
-        }
-        return display
+        let output = try renderTexture(controls: controls, exposureEV: exposureEV, mode: mode)
+        let scaled = RGBImage.scaledDown(try upright(output, in: Self.outputColorSpace), maxPixels: maxPixels)
+        return try draw(scaled, from: scaled.extent, in: CGColorSpace(name: CGColorSpace.displayP3)!)
     }
 
     public struct DisplayError: LocalizedError {
@@ -829,30 +828,31 @@ public actor Engine {
     /// Renders from the first step `controls` change since the last render of the same image: a
     /// new paper, enlarger setting or Print | Film choice prints and scans the developed film
     /// again; switching grain develops the film's exposure again; the rest starts over. The same
-    /// kernels run as for a render from scratch, so the result is the same. Also returns the burn's
-    /// mask, if it's on.
+    /// kernels run as for a render from scratch, so the result is the same.
     ///
     /// The work is in functions of its own, so each one's copies of the photo and the parameters
     /// leave the stack before the next: a debug build keeps every temporary of a function on its
     /// stack at once, and the engine's queue has 512 KB.
-    private func renderTexture(controls: Controls, exposureEV: Double, mode: RenderMode) throws
-        -> (output: any MTLTexture, burnMask: (any MTLTexture)?) {
+    private func renderTexture(controls: Controls, exposureEV: Double, mode: RenderMode) throws -> any MTLTexture {
         guard photo != nil else { preconditionFailure("Rendering before a photo is open") }
-        let parameters = parameters(for: controls, mode: mode)
-        let simulation: Simulation
-        if let current = self.simulation, current.parameters == parameters,
-           current.film.info.stock == controls.film, current.print.info.stock == controls.paper {
-            simulation = current
-        } else {
-            simulation = try Simulation(parameters: parameters, film: profiles[controls.film]!,
-                                        print: profiles[controls.paper]!, gpu: gpu, tables: tables, cache: cache)
-            self.simulation = simulation
-        }
+        let simulation = try simulation(for: controls, mode: mode)
         let image = try image(for: mode)
         setAsideMemory(for: image)
         // In place, so the steps these controls don't match are released before the render.
-        return try render(&photo![keyPath: image], controls: controls, exposureEV: exposureEV, parameters: parameters,
-                          simulation: simulation)
+        return try render(&photo![keyPath: image], controls: controls, exposureEV: exposureEV, simulation: simulation)
+    }
+
+    /// The simulation `controls` set for a render in `mode`: the last render's, if it's the same.
+    private func simulation(for controls: Controls, mode: RenderMode) throws -> Simulation {
+        let parameters = parameters(for: controls, mode: mode)
+        if let simulation, simulation.parameters == parameters,
+           simulation.film.info.stock == controls.film, simulation.print.info.stock == controls.paper {
+            return simulation
+        }
+        let simulation = try Simulation(parameters: parameters, film: profiles[controls.film]!,
+                                        print: profiles[controls.paper]!, gpu: gpu, tables: tables, cache: cache)
+        self.simulation = simulation
+        return simulation
     }
 
     /// The image of the photo `mode` renders, made first if it's a thumbnail or a reduced image not
@@ -900,9 +900,9 @@ public actor Engine {
 
     /// Renders `image` from the first step `controls` change since its last render, and keeps its
     /// film exposure and developed film for the next.
-    private func render(_ image: inout PhotoImage, controls: Controls, exposureEV: Double, parameters: Parameters,
-                        simulation: Simulation) throws -> (output: any MTLTexture, burnMask: (any MTLTexture)?) {
-        let keys = Step.keys(for: controls, parameters: parameters, exposureEV: exposureEV)
+    private func render(_ image: inout PhotoImage, controls: Controls, exposureEV: Double,
+                        simulation: Simulation) throws -> any MTLTexture {
+        let keys = Step.keys(for: controls, parameters: simulation.parameters, exposureEV: exposureEV)
         // What's still valid of the last render; the rest is released before this one.
         if image.exposure?.key != keys.exposure {
             image.exposure = nil
@@ -911,40 +911,36 @@ public actor Engine {
             image.film = nil
         }
         let (texture, keptExposure, keptFilm) = (image.texture, image.exposure?.texture, image.film?.texture)
-        let (logExposure, cmyFilm, burnMask, output) = try gpu.run { encoder in
+        let (logExposure, cmyFilm, output) = try gpu.run { encoder in
             let logExposure = keptExposure ?? simulation.encodeExpose(
                 simulation.encodePreprocess(texture, autoExposureEV: exposureEV, on: encoder), on: encoder)
             let cmyFilm = keptFilm ?? simulation.encodeDevelop(logExposure, on: encoder)
             let burnMask = simulation.encodeBurnMask(logExposure, on: encoder)
-            return (logExposure, cmyFilm, burnMask,
-                    simulation.encodePrintAndScan(cmyFilm, burnMask: burnMask, on: encoder))
+            return (logExposure, cmyFilm, simulation.encodePrintAndScan(cmyFilm, burnMask: burnMask, on: encoder))
         }
-        image.exposure = Step(key: keys.exposure, texture: logExposure)
-        image.film = Step(key: keys.film, texture: cmyFilm)
-        return (output, burnMask)
+        // A step kept stays, with its histogram.
+        image.exposure = image.exposure ?? Step(key: keys.exposure, texture: logExposure)
+        image.film = image.film ?? Step(key: keys.film, texture: cmyFilm)
+        return output
     }
 
     /// Where `controls`' burn falls on the photo's preview, for the canvas to show while a Burn
     /// slider is held: white, with how much of the burn each pixel gets as alpha. Nil with the
-    /// burn off.
-    /// At `exposureEV` stops over the photo as shot.
+    /// burn off. Made from the preview's film exposure at `exposureEV` stops over the photo as shot
+    /// (``previewExposure(controls:exposureEV:)``), so just after a preview it prints nothing again.
     public func burnMask(controls: Controls, exposureEV: Double = 0) throws -> CGImage? {
-        guard let mask = try renderTexture(controls: controls, exposureEV: exposureEV, mode: .preview).burnMask else {
-            return nil
-        }
-        // Core Image puts a texture's first row at the bottom. The mask (in red) becomes the alpha.
-        let overlay = CIImage(mtlTexture: mask, options: [.colorSpace: NSNull()])!
-            .oriented(.downMirrored)
+        let exposure = try previewExposure(controls: controls, exposureEV: exposureEV)
+        let simulation = try simulation(for: controls, mode: .preview)
+        setAsideMemory(for: \.preview)
+        guard let mask = try gpu.run({ simulation.encodeBurnMask(exposure, on: $0) }) else { return nil }
+        // The mask (in red) becomes the alpha.
+        let overlay = try upright(mask, in: NSNull())
             .applyingFilter("CIColorMatrix", parameters: [
                 "inputRVector": CIVector(x: 0, y: 0, z: 0, w: 0), "inputGVector": CIVector(x: 0, y: 0, z: 0, w: 0),
                 "inputBVector": CIVector(x: 0, y: 0, z: 0, w: 0), "inputAVector": CIVector(x: 1, y: 0, z: 0, w: 0),
                 "inputBiasVector": CIVector(x: 1, y: 1, z: 1, w: 0),
             ])
-        guard let image = context.createCGImage(overlay, from: overlay.extent, format: .RGBA8,
-                                                colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!) else {
-            throw DisplayError()
-        }
-        return image
+        return try draw(overlay, from: overlay.extent, in: CGColorSpace(name: CGColorSpace.sRGB)!)
     }
 
     /// A `size`³ 3D LUT of `controls`' look, for an app that applies one to display-encoded sRGB
@@ -990,21 +986,23 @@ public actor Engine {
     /// rendered as ``lut(controls:size:)`` renders its lattice. The histogram is of the
     /// preview's film exposure at `exposureEV`, kept from its last render if that was at it.
     public func toneGraph(controls: Controls, exposureEV: Double = 0) throws -> ToneGraph {
-        guard photo != nil else { preconditionFailure("A tone graph before a photo is open") }
-        if !previewHasExposure(of: controls, exposureEV: exposureEV) {
-            _ = try renderTexture(controls: controls, exposureEV: exposureEV, mode: .preview)
-        }
-        return ToneGraph(curve: try toneCurve(controls: controls),
-                         histogram: try histogram(of: photo!.preview.exposure!.texture))
+        let exposure = try previewExposure(controls: controls, exposureEV: exposureEV)
+        let histogram = try photo!.preview.exposure!.histogram ?? histogram(of: exposure)
+        photo!.preview.exposure!.histogram = histogram
+        return ToneGraph(curve: try toneCurve(controls: controls), histogram: histogram)
     }
 
-    /// Whether the preview's last render made its film exposure as `controls` set it at
-    /// `exposureEV`, as it keys it.
-    private func previewHasExposure(of controls: Controls, exposureEV: Double) -> Bool {
-        let preview = photo!.preview
+    /// The preview's film exposure as `controls` set it at `exposureEV`: its last render's, if it
+    /// made that one, or a new render's.
+    private func previewExposure(controls: Controls, exposureEV: Double) throws -> any MTLTexture {
+        guard let photo else { preconditionFailure("A preview's exposure before a photo is open") }
         let keys = Step.keys(for: controls, parameters: parameters(for: controls, mode: .preview),
                              exposureEV: exposureEV)
-        return preview.exposure?.key == keys.exposure
+        if let kept = photo.preview.exposure, kept.key == keys.exposure {
+            return kept.texture
+        }
+        _ = try renderTexture(controls: controls, exposureEV: exposureEV, mode: .preview)
+        return self.photo!.preview.exposure!.texture
     }
 
     /// The last tone curve and what it was rendered from: the exposure doesn't change it.
