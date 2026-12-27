@@ -53,8 +53,8 @@ film itself) and its scan.
 - **The camera.** Exposure from the photo as shot, with a click to meter it on the whole frame, or on the faces,
   people or objects it finds; highlight recovery; diffusion filters (Glimmerglass, Black Pro-Mist, Pro-Mist, CineBloom).
 - **The film.** Halation and light scattering in the emulsion, the DIR couplers behind film's saturation and edge
-  contrast, grain from silver halide particles, the film's size (35 mm, 6×7 cm or 4×5 in), and for black-and-white
-  film the development time.
+  contrast, grain from silver halide particles, the film's size (35 mm, 6×7 cm or 4×5 in), a choice of two colour
+  engines, and for black-and-white film the development time.
 - **The print.** Enlarger exposure and colour filters, preflash, paper contrast, a darkroom burn for bright skies,
   a diffusion filter on the enlarger and glare, with the print's tone curve on a graph you can drag.
 - **Live.** A preview in about 20 ms while you drag, and the full look when you let go. Point at a film or paper in
@@ -160,6 +160,11 @@ All of the photographic model, film and paper data and the methods come from
 [Spektrafilm](https://github.com/andreavolpato/spektrafilm) by Andrea Volpato. This port is a derivative work and is
 licensed under the GNU GPL v3 (see [LICENSE](LICENSE)). The film and paper profile data are licensed by their author
 under CC BY-SA 4.0.
+
+The Athanor 2027 colour engine uses
+[Athanor](https://github.com/alchemy-color/athanor)'s reflectance table by Paulo Cunha Martins – Alchemy Color,
+licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). The table is unchanged; the app scales
+each film's response to it so that greys look as they do with Hanatos 2025.
 
 The [spektrafilm-rs](https://github.com/turbasvin/spektrafilm-rs) Rust port was used as a reference for structuring
 the GPU stages.

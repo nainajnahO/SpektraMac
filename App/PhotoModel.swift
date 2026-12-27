@@ -126,8 +126,14 @@ final class PhotoModel {
     }
     /// What choosing `film` sets the controls to (``film``).
     func controls(choosing film: String) -> Controls {
-        savedDefaults(for: film) ?? controls.choosing(film: film, from: films)
+        (savedDefaults(for: film) ?? controls.choosing(film: film, from: films)).choosing(colourModel: colourModel)
     }
+    /// What choosing `film` with Option held sets them to: the film, unless it's this one already,
+    /// with the other colour model.
+    func controlsWithOtherColourModel(choosing film: String) -> Controls {
+        (film == controls.film ? controls : controls(choosing: film)).choosing(colourModel: colourModel.other)
+    }
+    var colourModel: ColourModel { controls.colourModel ?? .hanatos }
     var filmName: String { films.first { $0.stock == controls.film }?.name ?? controls.film }
     var paperName: String { papers.first { $0.stock == controls.paper }?.name ?? controls.paper }
     var films: [ProfileInfo] { engine?.films ?? [] }
@@ -1992,6 +1998,7 @@ final class PhotoModel {
         }
         var summary = [controls.scanFilm ? "\(filmName), scanned" : "\(filmName) printed on \(paperName)",
                        "\(exposureText) EV"]
+        if let model = controls.colourModel { summary.append("\(model.name) colours") }
         if let size = controls.filmSize { summary.append("\(size.name) film") }
         if controls.cameraDiffusion.active {
             summary.append(diffusion(controls.cameraDiffusion.filterFamily, controls.cameraDiffusion.strength, on: "lens"))
@@ -2047,7 +2054,9 @@ final class PhotoModel {
             controls.scanFilm ? "Film: \(filmName), scanned" : "Film: \(filmName), printed on \(paperName)",
             "Exposure: \(stops) EV",
             "Input and output: sRGB, encoded",
-        ]
+        ] + (controls.colourModel == .athanor
+            ? ["Colour engine: Athanor 2027 by Paulo Cunha Martins - Alchemy Color (https://github.com/alchemy-color/athanor), CC BY-SA 4.0."]
+            : [])
         Task {
             do {
                 let lut = try await engine.lut(controls: edit.controls, exposureEV: edit.exposureEV, size: Self.lutSize)

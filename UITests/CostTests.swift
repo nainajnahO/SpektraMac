@@ -73,6 +73,19 @@ extension SpektraMacUITests {
         }
     }
 
+    /// The film again with the other colour model, Option held in its menu, and back: measured as
+    /// another size of film is.
+    @MainActor func testCostOfAColourModel() throws {
+        try measureCost(manually: true) {
+            showTab(.camera)
+            dragExposure(from: 0.5 + 0.03 * Double(step), to: 0.52 + 0.03 * Double(step))
+            showTab(.film)
+            Thread.sleep(forTimeInterval: 2)
+            startMeasuring()
+            chooseOtherColourModel()
+        }
+    }
+
     /// Crop mode, Image › Crop, and leaving it.
     @MainActor func testCostOfCropMode() throws {
         try measureCost {

@@ -90,6 +90,73 @@ final class SpektraMacUITests: XCTestCase {
         XCTAssertEqual(size.value as? String, "35 mm", "after Undo")
     }
 
+    // MARK: Colour model
+
+    /// The Film menu names the colour model the photo has beside each film, and shows the photo with
+    /// it. Option held names and shows the other, as often as it's pressed, and a click then chooses
+    /// it: the menu opens with that one next. Closed without a choice, the menu leaves the photo as it
+    /// was (#465).
+    @MainActor func testOptionShowsTheOtherColourModel() throws {
+        try launch()
+        defer { quit() }
+        waitForRender()
+        showTab(.film)
+        let window = app.windows["main"]
+        let film = app.popUpButtons["Film"]
+        // The canvas, left of the open menu.
+        let canvas = CGRect(x: window.frame.minX + 40, y: window.frame.midY - 100, width: 300, height: 250)
+        let (hanatos, athanor) = (app.menuItems["Kodak Portra 160, Hanatos 2025"], app.menuItems["Kodak Portra 160, Athanor 2027"])
+        film.click()
+        XCTAssert(hanatos.waitForExistence(timeout: 5), "the film with its colour model")
+        XCTAssert(app.menuItems["Hold ⌥ for Athanor 2027"].exists, "what Option does")
+        let row = hanatos.frame
+        hanatos.hover()
+        Thread.sleep(forTimeInterval: 3)
+        let plain = try pixels(of: window, in: canvas)
+        var other: Data?
+        for press in 1...2 {
+            XCUIElement.perform(withKeyModifiers: .option) {
+                Thread.sleep(forTimeInterval: 1)
+                XCTAssert(athanor.exists, "press \(press): the other colour model's name")
+                XCTAssertEqual(athanor.frame.minY, row.minY, "press \(press): the film's place in the menu")
+                let held = try? pixels(of: window, in: canvas)
+                XCTAssertNotEqual(held, plain, "press \(press): the photo with the other colour model")
+                XCTAssertEqual(held, other ?? held, "press \(press): the photo as with Option held before")
+                other = held
+            }
+            Thread.sleep(forTimeInterval: 1)
+            XCTAssert(hanatos.exists, "press \(press): the name with Option let go")
+            XCTAssertEqual(try pixels(of: window, in: canvas), plain, "press \(press): the photo with Option let go")
+        }
+        XCUIElement.perform(withKeyModifiers: .option) {
+            Thread.sleep(forTimeInterval: 0.5)
+            window.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: row.midX - window.frame.minX, dy: row.midY - window.frame.minY)).click()
+        }
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertEqual(film.value as? String, "Kodak Portra 160")
+        XCTAssertEqual(try pixels(of: window, in: canvas), other, "the photo as chosen")
+
+        // The menu now names the one chosen, and Option shows the one before.
+        film.click()
+        XCTAssert(athanor.waitForExistence(timeout: 5), "the colour model chosen, as the menu opens again")
+        XCTAssert(app.menuItems["Hold ⌥ for Hanatos 2025"].exists, "what Option does now")
+        let chosenRow = athanor.frame
+        athanor.hover()
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertEqual(try pixels(of: window, in: canvas), other, "the photo with the colour model chosen")
+        XCUIElement.perform(withKeyModifiers: .option) {
+            Thread.sleep(forTimeInterval: 1)
+            XCTAssert(hanatos.exists, "the colour model before, with Option held")
+            // It scrolled by a row, from under the pointer, as the names' widths differ.
+            XCTAssertEqual(hanatos.frame.minY, chosenRow.minY, "the film's place in the menu, with Option held")
+            XCTAssertEqual(try? pixels(of: window, in: canvas), plain, "the photo with the colour model before")
+        }
+        app.typeKey(.escape, modifierFlags: [])
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertEqual(try pixels(of: window, in: canvas), other, "the photo once the menu is closed")
+    }
+
     // MARK: Black-and-white film
 
     /// A black-and-white film has a Development control, as the print film it's printed on has,
@@ -1394,8 +1461,11 @@ final class SpektraMacUITests: XCTestCase {
             if !main.exists || !main.isHittable {
                 app.activate()
                 if !main.exists || !main.isHittable {
+                    // SpektraMac, by its first letter: with no window left, macOS can take the tiling
+                    // items out of the open menu, which moves it from under a click, onto the app behind.
                     app.menuBarItems["Window"].click()
-                    app.menuBarItems["Window"].menuItems["SpektraMac"].click()
+                    app.typeKey("s", modifierFlags: [])
+                    app.typeKey(.return, modifierFlags: [])
                     XCTAssert(main.waitForExistence(timeout: 5), "the main window back")
                 }
             }
@@ -1879,7 +1949,17 @@ final class SpektraMacUITests: XCTestCase {
 
     @MainActor private func choose(film: String) {
         app.popUpButtons["Film"].click()
-        app.menuItems[film].click()
+        // Named with its colour model too.
+        app.menuItems.matching(NSPredicate(format: "title BEGINSWITH %@", film + ", ")).firstMatch.click()
+    }
+
+    /// The film the photo has already, with the other colour model.
+    @MainActor func chooseOtherColourModel() {
+        let film = app.popUpButtons["Film"]
+        let name = film.value as? String ?? ""
+        film.click()
+        let item = app.menuItems.matching(NSPredicate(format: "title BEGINSWITH %@", name + ", ")).firstMatch
+        XCUIElement.perform(withKeyModifiers: .option) { item.click() }
     }
 
     @MainActor func choose(filmSize: String) {

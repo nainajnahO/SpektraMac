@@ -84,16 +84,24 @@ public struct Simulation {
         self.intermediateFormat = intermediateFormat
 
         let lutKey = SimulationCache.FilmingLUTKey(
-            film: film.info.stock, adaptationWindow: parameters.settings.applyHanatos2025AdaptationWindow,
+            film: film.info.stock, model: parameters.settings.rgbToRawMethod, adaptationWindow: parameters.settings.applyHanatos2025AdaptationWindow,
             inputGamutCompress: parameters.io.inputGamutCompress)
         let (lut, size): ([SIMD3<Double>], Int)
         if let cached = cache.filmingLUTs[lutKey] {
             (lut, size, filmingLUT) = (cached.values, cached.texture.width, cached.texture)
         } else {
-            let spectra = try cache.spectra ?? Tables.loadSpectraLUT()
-            cache.spectra = spectra
-            lut = filmingTCLUT(film: film, parameters: parameters, tables: tables, spectra: spectra)
-            size = spectra.shape[0]
+            func spectra(_ model: ColourModel) throws -> NPYArray {
+                let spectra = try cache.spectra[model] ?? Tables.loadSpectraLUT(model)
+                cache.spectra[model] = spectra
+                return spectra
+            }
+            let hanatos = try spectra(.hanatos)
+            lut = switch lutKey.model {
+            case .hanatos: filmingTCLUT(film: film, parameters: parameters, tables: tables, spectra: hanatos)
+            case .athanor: reflectanceTCLUT(film: film, parameters: parameters, tables: tables,
+                                            reflectance: try spectra(.athanor), hanatos: hanatos)
+            }
+            size = hanatos.shape[0]
             filmingLUT = gpu.upload(rgb: lut.flatMap { [Float($0.x), Float($0.y), Float($0.z)] }, width: size, height: size)
             cache.filmingLUTs[lutKey] = (lut, filmingLUT)
         }
@@ -104,7 +112,7 @@ public struct Simulation {
             filmCurves, logExposure: film.data.logExposure,
             couplers: parameters.filmRender.dirCouplers.matrix, positive: film.info.type == .positive)
 
-        let white = tables.chromaticity(of: tables.illuminants[film.info.referenceIlluminant]!)
+        let white = filmingWhite(film: film, model: lutKey.model, tables: tables)
         func toFilmXYZ(_ space: Tables.ColourSpace) -> simd_double3x3 {
             vonKries(from: space.whitepoint, to: white, transform: tables.chromaticAdaptation["CAT16"]!)
                 * simd_double3x3(rows: space.rgbToXYZ)
@@ -659,13 +667,14 @@ extension GPU {
     }
 }
 
-/// What building a ``Simulation`` costs most — the hanatos2025 spectra, each film's tc LUT and
+/// What building a ``Simulation`` costs most — the colour models' spectra, each film's tc LUT and
 /// each output space's C_max table — kept for the next simulation built with the same inputs:
 /// the app builds one per change of a control. The GPU copies are only ever read, so simulations
 /// share them.
 public final class SimulationCache {
     struct FilmingLUTKey: Hashable {
         let film: String
+        let model: ColourModel
         let adaptationWindow: Bool
         let inputGamutCompress: Parameters.InputGamutCompressSpec
     }
@@ -675,7 +684,7 @@ public final class SimulationCache {
         let spec: Parameters.OutputGamutCompressSpec
     }
 
-    var spectra: NPYArray?
+    var spectra: [ColourModel: NPYArray] = [:]
     var filmingLUTs: [FilmingLUTKey: (values: [SIMD3<Double>], texture: any MTLTexture)] = [:]
     var outputCompressions: [OutputCompressionKey: (model: OutputGamutCompression, maxChroma: any MTLBuffer)] = [:]
 

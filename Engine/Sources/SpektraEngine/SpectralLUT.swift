@@ -17,6 +17,38 @@ func filmingTCLUT(film: Profile, parameters: Parameters, tables: Tables, spectra
                                        spec: parameters.io.inputGamutCompress, locus: tables.spectralLocus)
 }
 
+/// The white a photo's colours are adapted to before they're looked up in the film's tc LUT, in
+/// CIE xy: the film's reference illuminant for hanatos2025, and the light its reflectances are seen
+/// under, D65, for athanor2027 (`rgb_to_raw_reflectance`'s scene illuminant).
+func filmingWhite(film: Profile, model: ColourModel, tables: Tables) -> SIMD2<Double> {
+    let illuminant = switch model {
+    case .hanatos: film.info.referenceIlluminant
+    case .athanor: "D65"
+    }
+    return tables.chromaticity(of: tables.illuminants[illuminant]!)
+}
+
+/// The tc LUT of athanor2027: the film's response to its `reflectance` table lit by the film's
+/// reference illuminant (Spektrafilm's `compute_reflectance_tc_lut`, experimental, at commit
+/// 28bf883), with the input gamut compression baked in. Each layer is scaled so that a neutral
+/// exposes it as with `hanatos`, that model's spectra: greys look the same with both. Spektrafilm
+/// scales both to 1, as its later profiles are; the ones ported aren't.
+func reflectanceTCLUT(film: Profile, parameters: Parameters, tables: Tables, reflectance: NPYArray,
+                      hanatos: NPYArray) -> [SIMD3<Double>] {
+    let illuminant = tables.illuminants[film.info.referenceIlluminant]!
+    let size = reflectance.shape[0]
+    // The exposure of a neutral as bright as an RGB of 1: the LUT's at the white × X + Y + Z, Y being 1.
+    func neutral(_ lut: [SIMD3<Double>], white: SIMD2<Double>) -> SIMD3<Double> {
+        cubicLookup(lut, size: size, at: triToQuad(white) * Double(size - 1)) / white.y
+    }
+    let raw = filmResponse(to: reflectance, sensitivity: zip(film.data.sensitivity, illuminant).map { $0 * $1 })
+    let white = filmingWhite(film: film, model: .athanor, tables: tables)
+    let scale = neutral(filmingTCLUT(film: film, parameters: parameters, tables: tables, spectra: hanatos),
+                        white: filmingWhite(film: film, model: .hanatos, tables: tables)) / neutral(raw, white: white)
+    return InputGamutCompression.remap(raw.map { $0 * scale }, size: size, white: white,
+                                       spec: parameters.io.inputGamutCompress, locus: tables.spectralLocus)
+}
+
 /// The film's response to the hanatos2025 spectra: Spektrafilm's `compute_hanatos2025_tc_lut`
 /// before input gamut compression, in f64 on the CPU. Entry (i, j) is the film's raw R, G, B
 /// exposure for the spectrum of triangular chromaticity coordinates (i, j), 192 × 192, row-major.
@@ -38,11 +70,15 @@ func hanatos2025RawLUT(spectra: NPYArray, sensitivity: [SIMD3<Double>], windowPa
         effective = zip(sensitivity, window).map { $0 * ($1 / normalization) }
     }
 
-    // contract('ijl,lm->ijm'): (192·192 × 81) · (81 × 3), row-major.
-    let bands = wavelengths.count
+    return filmResponse(to: spectra, sensitivity: effective)
+}
+
+/// contract('ijl,lm->ijm'): (192·192 × 81) · (81 × 3), row-major.
+private func filmResponse(to spectra: NPYArray, sensitivity: [SIMD3<Double>]) -> [SIMD3<Double>] {
+    let bands = sensitivity.count
     let points = spectra.values.count / bands
     let spectraMatrix = spectra.values.map(Double.init)
-    let sensitivityMatrix = effective.flatMap { [$0.x, $0.y, $0.z] }
+    let sensitivityMatrix = sensitivity.flatMap { [$0.x, $0.y, $0.z] }
     var raw = [Double](repeating: 0, count: points * 3)
     vDSP_mmulD(spectraMatrix, 1, sensitivityMatrix, 1, &raw, 1, vDSP_Length(points), 3, vDSP_Length(bands))
     return stride(from: 0, to: raw.count, by: 3).map { SIMD3(raw[$0], raw[$0 + 1], raw[$0 + 2]) }

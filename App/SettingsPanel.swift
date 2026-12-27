@@ -20,6 +20,13 @@ struct SettingsPanel: View {
     @State private var showsFilmTimes = false
     @State private var showsPrintTimes = false
 
+    /// The film's, and its colour engines', as the menu's badges name them.
+    static let filmHelp = Help(
+        "The film, and the colour engine that works out the light it sees from the photo's colours.",
+        points: [(ColourModel.hanatos.name, "Takes the smoothest light that fits."),
+                 (ColourModel.athanor.name, "Goes by measurements of real things, such as skin and leaves.")],
+        closing: "Hold ⌥ in the menu for the other engine.")
+
     var body: some View {
         @Bindable var model = model
         let _ = Evaluations.areLogged ? Self._logChanges() : ()
@@ -39,14 +46,17 @@ struct SettingsPanel: View {
                     }
                     DiffusionGroup(title: "Lens diffusion", adjustment: .cameraDiffusion, filter: \.cameraDiffusion)
                 case .film:
-                    ChoiceRow(title: "Film", sections: stockSections(model.films), selection: $model.film,
-                              controls: $model.controls, choosing: model.controls(choosing:))
+                    ChoiceRow(title: "Film", help: Self.filmHelp, sections: stockSections(model.films), selection: $model.film,
+                              controls: $model.controls, choosing: model.controls(choosing:),
+                              withOption: model.controlsWithOtherColourModel(choosing:),
+                              note: { ($0.colourModel ?? .hanatos).name },
+                              hint: { "Hold ⌥ for \(model.colourModel.other.name)" })
                     ChoiceRow(title: "Size",
+                              help: Help("The size of the film in the camera. On a larger one the grain is finer and the glow around bright light smaller."),
                               sections: [.init(heading: nil, choices: FilmSize.allCases.map { ($0.name, $0) })],
                               selection: Binding(get: { model.controls.filmSize ?? .thirtyFive },
                                                  set: { model.controls = model.controls.choosing(filmSize: $0) }),
                               controls: $model.controls) { model.controls.choosing(filmSize: $0) }
-                    .help("The size of the film in the camera. On a larger one the grain is finer and the glow around bright light smaller.")
                     DevelopmentRow(stock: model.controls.film, minutes: \.filmDevelopmentTime, showsTimes: showsFilmTimes) { showsFilmTimes.toggle() }
                     AdjustmentGroup("Halation", systemImage: "sun.haze", adjustment: .halation,
                                     isOn: $model.controls.halation) {
@@ -346,21 +356,105 @@ private struct CircleToggleStyle: ToggleStyle {
 /// so the title beside it isn't an element of its own, read twice.
 private struct ChoiceRow<Value: Hashable>: View {
     let title: String
+    /// What it's for, on a button beside the title.
+    var help: Help?
     let sections: [ChoiceMenu<Value>.Section]
     @Binding var selection: Value
     @Binding var controls: Controls
     /// What choosing a value sets the controls to.
     let choosing: (Value) -> Controls
+    /// What choosing it with Option held sets them to instead, what the menu notes of either beside
+    /// its name, and what it says of Option (``ChoiceMenu``).
+    var withOption: ((Value) -> Controls)?
+    var note: ((Controls) -> String)?
+    var hint: (() -> String)?
 
     var body: some View {
         HStack {
-            Text(title)
-                .fixedSize()
-                .accessibilityHidden(true)
+            HStack(spacing: 4) {
+                Text(title)
+                    .fixedSize()
+                    .accessibilityHidden(true)
+                if let help {
+                    HelpButton(about: title, help: help)
+                }
+            }
             Spacer(minLength: 8)
-            ChoiceMenu(sections: sections, selection: $selection, controls: $controls, choosing: choosing)
+            ChoiceMenu(sections: sections, selection: $selection, controls: $controls, choosing: choosing,
+                       withOption: withOption, note: note, hint: hint)
                 .layoutPriority(1)
                 .accessibilityLabel(title)
+        }
+    }
+}
+
+/// What a row is for: a text, and under it what each of the things it names is, and a last line.
+struct Help {
+    let text: String
+    let points: [(name: String, about: String)]
+    let closing: String?
+
+    init(_ text: String, points: [(name: String, about: String)] = [], closing: String? = nil) {
+        self.text = text
+        self.points = points
+        self.closing = closing
+    }
+
+    /// All of it, for a help tag.
+    var plain: String {
+        ([text] + points.map { "\($0.name): \($0.about)" } + [closing].compactMap(\.self)).joined(separator: "\n\n")
+    }
+}
+
+/// A row's help in its popover, each point's name in a capsule, as a menu's badge.
+struct HelpText: View {
+    let help: Help
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(help.text)
+            ForEach(help.points, id: \.name) { point in
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(point.name)
+                        .font(.caption.weight(.semibold))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 2)
+                        .background(.quaternary, in: .capsule)
+                    Text(point.about)
+                        .foregroundStyle(.secondary)
+                        // Under the name in the capsule.
+                        .padding(.leading, 8)
+                }
+                .accessibilityElement(children: .combine)
+            }
+            if let closing = help.closing {
+                Text(closing)
+            }
+        }
+        .frame(width: 220, alignment: .leading)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding()
+    }
+}
+
+/// A row's help on a button of its own beside its title: a help tag on hover and a popover on a click.
+private struct HelpButton: View {
+    /// The row's title.
+    let about: String
+    let help: Help
+    @State private var showsHelp = false
+
+    var body: some View {
+        Button {
+            showsHelp.toggle()
+        } label: {
+            Image(systemName: "info.circle")
+        }
+        .buttonStyle(.borderless)
+        .accessibilityLabel("About \(about.lowercased())")
+        .help(help.plain)
+        .popover(isPresented: $showsHelp) {
+            HelpText(help: help)
         }
     }
 }
@@ -381,9 +475,6 @@ private struct DevelopmentRow: View {
     let showsTimes: Bool
     /// Shows the picker, or hides it.
     let toggleTimes: () -> Void
-    @State private var showsHelp = false
-
-    private static let help = "How long it's developed for, from the times its curves were measured at. Longer gives more contrast."
 
     var body: some View {
         if let times = model.developmentTimes(of: stock, asking: model.controls[keyPath: minutes]) {
@@ -397,22 +488,8 @@ private struct DevelopmentRow: View {
                         Text("Development")
                             // The time's button says it.
                             .accessibilityHidden(true)
-                        // The row's help on a button of its own: a help tag on hover and a popover
-                        // on a click.
-                        Button {
-                            showsHelp.toggle()
-                        } label: {
-                            Image(systemName: "info.circle")
-                        }
-                        .buttonStyle(.borderless)
-                        .accessibilityLabel("About development")
-                        .help(Self.help)
-                        .popover(isPresented: $showsHelp) {
-                            Text(Self.help)
-                                .frame(width: 220, alignment: .leading)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .padding()
-                        }
+                        HelpButton(about: "Development",
+                                   help: Help("How long it's developed for, from the times its curves were measured at. Longer gives more contrast."))
                     }
                     Button {
                         withAnimation(.snappy) { toggleTimes() }
@@ -483,6 +560,11 @@ private func stockSections(_ stocks: [ProfileInfo]) -> [ChoiceMenu<String>.Secti
 /// shows the choice the pointer is on as choosing it would, and goes back to `controls` as they
 /// were if the menu closes without a choice. As it opens, the model renders each choice's finished
 /// look, nearest the current one first (``PhotoModel/preload(_:)``), so the pointer finds it ready.
+/// `note` is what each item says of its choice, in a badge. With Option held, a choice can be
+/// another: `withOption` says what. Not AppKit's alternate items (`isAlternate`): as Option swaps
+/// those, the menu drops its highlight until the pointer moves, and the photo with it. `hint`, which
+/// says so, is under the choices: the menu opens with the current one over the button, which can
+/// leave the first ones out of sight.
 /// AppKit's pop-up button: SwiftUI's menus don't say which item is highlighted, and an
 /// `NSMenuDelegate` is told.
 private struct ChoiceMenu<Value: Hashable>: NSViewRepresentable {
@@ -498,6 +580,9 @@ private struct ChoiceMenu<Value: Hashable>: NSViewRepresentable {
     @Binding var controls: Controls
     /// What choosing a value sets the controls to.
     let choosing: (Value) -> Controls
+    var withOption: ((Value) -> Controls)?
+    var note: ((Controls) -> String)?
+    var hint: (() -> String)?
 
     func makeNSView(context: Context) -> NSPopUpButton {
         let button = NSPopUpButton(frame: .zero, pullsDown: false)
@@ -560,7 +645,29 @@ private struct ChoiceMenu<Value: Hashable>: NSViewRepresentable {
                 menu.addItem(item)
             }
         }
+        if let hint {
+            menu.addItem(.separator())
+            menu.addItem(.sectionHeader(title: ""))
+            Self.show(hint: hint(), on: menu.items.last!)
+        }
         return menu
+    }
+
+    /// The hint under the badges, ending where they do. A view of its own: a heading's text is at
+    /// the left, a right-aligned one (`attributedTitle`) ends up in the middle, and a heading shows
+    /// no badge. The title is what VoiceOver reads.
+    private static func show(hint: String, on item: NSMenuItem) {
+        item.title = hint
+        let label = NSTextField(labelWithString: hint)
+        label.font = .systemFont(ofSize: NSFont.smallSystemFontSize, weight: .semibold)
+        label.textColor = .tertiaryLabelColor
+        label.sizeToFit()
+        label.setFrameOrigin(NSPoint(x: 14, y: 5))
+        label.autoresizingMask = .minXMargin
+        let view = NSView(frame: NSRect(x: 0, y: 0, width: label.frame.width + 28, height: 25))
+        view.autoresizingMask = .width
+        view.addSubview(label)
+        item.view = view
     }
 
     final class Coordinator: NSObject, NSMenuDelegate {
@@ -575,6 +682,12 @@ private struct ChoiceMenu<Value: Hashable>: NSViewRepresentable {
         /// The photo they're of.
         private var photo: PhotoModel.Photo.ID?
         private var chosen: Value?
+        /// The choice the pointer is on.
+        private var highlighted: Value?
+        /// Whether Option is held, and what looks for that while the menu is open: a menu's own
+        /// event loop hands an event monitor nothing.
+        private var isOptionHeld = false
+        private var optionTimer: Timer?
         var isOpen: Bool { opened != nil }
 
         init(parent: ChoiceMenu) {
@@ -583,32 +696,89 @@ private struct ChoiceMenu<Value: Hashable>: NSViewRepresentable {
 
         /// The controls to choose from, while the menu is open: those it opened with, or those
         /// of a photo that has opened under it since, as that one opened. The first photo's
-        /// would put its look on the second.
-        private func controlsToChooseFrom() -> Controls? {
+        /// would put its look on the second. The notes are then the second's too.
+        private func controlsToChooseFrom(in menu: NSMenu) -> Controls? {
             guard opened != nil else { return nil }
             if photo != parent.model.photo?.id {
                 photo = parent.model.photo?.id
                 opened = parent.controls
+                readNotes(in: menu)
             }
             return opened
+        }
+
+        /// Each choice's note, and with Option held, as the controls to choose from have them: not
+        /// as those of the choice shown.
+        private var notes: [(plain: String, withOption: String)] = []
+
+        private func readNotes(in menu: NSMenu) {
+            if let hint = parent.hint {
+                ChoiceMenu.show(hint: hint(), on: menu.items.last!)
+            }
+            guard let note = parent.note else { return }
+            notes = values.map { value in
+                let plain = note(parent.choosing(value))
+                return (plain, parent.withOption.map { note($0(value)) } ?? plain)
+            }
+            showNotes(in: menu)
+        }
+
+        func menuNeedsUpdate(_ menu: NSMenu) {
+            guard !isOpen, parent.note != nil else { return }
+            readNotes(in: menu)
+            // As wide as the wider of the notes, with Option held or not: an open menu that changes
+            // its width can scroll by a row, from under the pointer.
+            menu.minimumWidth = 0
+            menu.minimumWidth = [true, false].map { isHeld in
+                isOptionHeld = isHeld
+                showNotes(in: menu)
+                return menu.size.width
+            }.max()!
+            isOptionHeld = NSEvent.modifierFlags.contains(.option)
+            showNotes(in: menu)
+        }
+
+        private func showNotes(in menu: NSMenu) {
+            for (item, note) in zip(menu.items.filter { $0.representedObject is Value }, notes) {
+                item.badge = NSMenuItemBadge(string: isOptionHeld ? note.withOption : note.plain)
+            }
+        }
+
+        /// Changes the notes and shows the choice the pointer is on again, as Option is pressed or let go.
+        @objc private func followOption(_ timer: Timer) {
+            let menu = timer.userInfo as! NSMenu
+            let isHeld = NSEvent.modifierFlags.contains(.option)
+            guard let opened = controlsToChooseFrom(in: menu), isHeld != isOptionHeld else { return }
+            isOptionHeld = isHeld
+            showNotes(in: menu)
+            show(highlighted, from: opened)
         }
 
         func menuWillOpen(_ menu: NSMenu) {
             opened = parent.controls
             photo = parent.model.photo?.id
             chosen = nil
+            highlighted = nil
+            if parent.withOption != nil {
+                let timer = Timer(timeInterval: 1.0 / 30, target: self, selector: #selector(followOption(_:)),
+                                  userInfo: menu, repeats: true)
+                RunLoop.main.add(timer, forMode: .common)
+                optionTimer = timer
+            }
             // What the pointer shows and what's chosen undo in one step.
             parent.model.beginChange()
             // Outward from the current choice, as the pointer moves from it.
-            let order = menu.items.compactMap { $0.representedObject as? Value }
+            let order = values
             let current = order.firstIndex(of: parent.selection) ?? 0
             let nearestFirst = order.indices.sorted { (abs($0 - current), $0) < (abs($1 - current), $1) }
-            parent.model.preload(nearestFirst.map { parent.choosing(order[$0]) })
+            parent.model.preload(nearestFirst.map { parent.choosing(order[$0]) }
+                                 + nearestFirst.compactMap { parent.withOption?(order[$0]) })
         }
 
         func menu(_ menu: NSMenu, willHighlight item: NSMenuItem?) {
-            guard let opened = controlsToChooseFrom() else { return }
-            show(item?.representedObject as? Value, from: opened)
+            guard let opened = controlsToChooseFrom(in: menu) else { return }
+            highlighted = item?.representedObject as? Value
+            show(highlighted, from: opened)
         }
 
         @objc func choose(_ button: NSPopUpButton) {
@@ -617,11 +787,18 @@ private struct ChoiceMenu<Value: Hashable>: NSViewRepresentable {
 
         func menuDidClose(_ menu: NSMenu) {
             parent.model.stopPreloading()
+            optionTimer?.invalidate()
+            optionTimer = nil
             // The pop-up sends its action as the menu closes: settle once both have run.
             DispatchQueue.main.async { [self] in
-                guard let opened = controlsToChooseFrom() else { return }
+                guard let opened = controlsToChooseFrom(in: menu) else { return }
                 self.opened = nil
                 show(chosen, from: opened)
+                isOptionHeld = false
+                // The button's accessibility value would have its item's, out of date once they change.
+                for item in menu.items {
+                    item.badge = nil
+                }
                 parent.model.endChange()
             }
         }
@@ -629,7 +806,10 @@ private struct ChoiceMenu<Value: Hashable>: NSViewRepresentable {
         /// The controls the menu opened with, `value` chosen from them unless it's theirs.
         private func show(_ value: Value?, from opened: Controls) {
             parent.controls = opened
-            if let value, value != parent.selection {
+            guard let value else { return }
+            if isOptionHeld, let controls = parent.withOption?(value) {
+                parent.controls = controls
+            } else if value != parent.selection {
                 parent.selection = value
             }
         }
@@ -811,6 +991,15 @@ private struct DiffusionGroup: View {
     /// The range of one of this filter's settings (``Controls/ranges``).
     private func range(_ setting: WritableKeyPath<Parameters.DiffusionFilter, Double>) -> ClosedRange<Double> {
         Controls.range(filter.appending(path: setting))
+    }
+}
+
+extension ColourModel {
+    var name: String {
+        switch self {
+        case .hanatos: "Hanatos 2025"
+        case .athanor: "Athanor 2027"
+        }
     }
 }
 

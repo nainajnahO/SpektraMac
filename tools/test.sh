@@ -3,7 +3,7 @@
 #
 # Runs the SpektraMac scheme's test plans, which hold each run's settings (CONTRIBUTING.md, Test plans):
 # Fast, the engine's tests and the app's logic tests under Metal's validation, or with --slow, Slow, the UI
-# tests, which take over the screen for about thirty-one minutes, then Sanitizers, the engine's
+# tests, which take over the screen for about forty-one minutes, then Sanitizers, the engine's
 # and the app's tests under Address and Undefined Behavior Sanitizer, ThreadSanitizer, the app's under
 # Thread Sanitizer, and Coverage, the engine's and the app's tests with code coverage, which has to stay
 # over its floor. Fails when a test fails, when a test or one of its arguments was cancelled or skipped, or
@@ -54,7 +54,7 @@ status=0
 # counts coverage runs the tests about three times as slowly, and the engine's tests under Thread Sanitizer
 # take over ten minutes.
 case "${1:-}" in
-    --slow) plans="Slow Sanitizers ThreadSanitizer Coverage" context=gate/slow repetitions=5 limit=2400 ;;
+    --slow) plans="Slow Sanitizers ThreadSanitizer Coverage" context=gate/slow repetitions=5 limit=3600 ;;
     "") plans=Fast context=gate/fast repetitions=20 limit=1200 ;;
     *) echo "usage: tools/test.sh [--slow]"; exit 2 ;;
 esac
@@ -239,7 +239,7 @@ run_changed_again() {
             echo "The tests the branch adds or changes, up to $repetitions times each until one fails:"
             echo "$changed_tests"
             # Each in a run of its own, under the time limit: in one run, the 5 repetitions of #406's tests, about
-            # 11½ minutes a pass, would be stopped at 40 minutes, where each passes in under 15.
+            # 11½ minutes a pass, would come close to its 60 minutes, where each passes in under 15.
             repeated=0 number=0
             # From descriptor 3, as xcodebuild may read the loop's standard input.
             while read -r test <&3 && (( status == 0 )); do

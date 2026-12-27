@@ -46,7 +46,7 @@ The tests run from five test plans of the shared SpektraMac scheme:
   the app's logic tests and its pictures, in `AppTests/`, under Metal's validation. About a minute and a half once
   built.
 - **Slow**, [`Slow.xctestplan`](Slow.xctestplan), for when you can leave the Mac alone: the UI tests, in `UITests/`.
-  About thirty-one minutes, and they take over the screen.
+  About forty-one minutes, and they take over the screen.
 - **Sanitizers**, [`Sanitizers.xctestplan`](Sanitizers.xctestplan), with the Slow plan: the engine's and the app's
   tests again, all but the pictures, under Address and Undefined Behavior Sanitizer (see [Runtime checks](#runtime-checks)). About three
   minutes.
@@ -82,7 +82,7 @@ them together.
 A test counts as changed when a line the branch changes since it left `origin/main` is in its function: the nearest
 `func` above the line. A change to a helper alone repeats no test.
 
-A run that hasn't finished within 20 minutes, or 40 for the Slow plan, build included, is stopped and fails: a run can
+A run that hasn't finished within 20 minutes, or 60 for the Slow plan, build included, is stopped and fails: a run can
 hang before its first test starts, where the plans' time limits don't reach, as every run did while Automation Mode
 still asked for a password.
 
@@ -226,7 +226,7 @@ A change can look wrong without failing a test, so the app's tests also draw eac
 mode, and compare each picture, pixel for pixel, with the one approved for it in `AppTests/Approved`
 ([`AppTests/PictureTests.swift`](AppTests/PictureTests.swift)): the window with no photo, with a photo, and in crop
 mode; the settings panel on each tab, and on the Camera tab with Differentiate Without Colour; the strip with three
-photos; the Log window; and the Settings window. They take about 25 seconds. A point's change of padding fails them,
+photos; the Log window; the Settings window; and the film's help. They take about 25 seconds. A point's change of padding fails them,
 and so does a change to the simulation that shows in their photos, which are generated gradients.
 
 Each view is drawn off-screen, on its own, with its appearance set on it, so the pictures are the same whatever your
@@ -294,7 +294,7 @@ that both Cancels stop a save.
 No test presses Open Recent's items and Clear Menu, as the app keeps the tests' photos out of that menu, nor the alert
 that asks before quitting during a save.
 
-They take over the screen for about thirty-two minutes, twelve and a half of them pressing every control, so
+They take over the screen for about forty-one minutes, twelve and a half of them pressing every control, so
 run them when you can leave the Mac alone. macOS lets a test drive an app only in Automation Mode, and by default turning it on
 asks for an administrator's password each time. Once, in Terminal, run this and enter your password, and after that
 the tests run unattended:
@@ -341,13 +341,13 @@ Nor does it see memory the app still points to but no longer needs.
 ### What each action costs
 
 `UITests/CostTests.swift`, in the Slow plan, measures what each action costs the app: a step and a drag of the exposure
-strip, opening a photo, the next photo, a settings tab, another film size, crop mode and leaving it, undo, and Paste
-Look. Each runs five times under XCTest's `measure(metrics:)`, for the app's CPU time, cycles and instructions
-(`XCTCPUMetric`), its energy as macOS counts it per process (`proc_pid_rusage`, `ri_energy_nj`: the CPU's alone), and
-its GPU time as the GPU's driver counts it per process (what Activity Monitor's GPU column shows). Xcode holds each to
-its baseline, in `SpektraMac.xcodeproj/xcshareddata/xcbaselines`, for the maintainer's MacBook Pro (M1 Pro): an average
-over the baseline by more than its limit fails the test, and so do five iterations spread more than theirs. On another
-Mac there's no baseline, and the tests only report.
+strip, opening a photo, the next photo, a settings tab, another film size or colour engine, crop mode and leaving it,
+undo, and Paste Look. Each runs five times under XCTest's `measure(metrics:)`, for the app's CPU time, cycles and
+instructions (`XCTCPUMetric`), its energy as macOS counts it per process (`proc_pid_rusage`, `ri_energy_nj`: the CPU's
+alone), and its GPU time as the GPU's driver counts it per process (what Activity Monitor's GPU column shows). Xcode
+holds each to its baseline, in `SpektraMac.xcodeproj/xcshareddata/xcbaselines`, for the maintainer's MacBook Pro (M1
+Pro): an average over the baseline by more than its limit fails the test, and so do five iterations spread more than
+theirs. On another Mac there's no baseline, and the tests only report.
 
 | Metric | Most over the baseline | Most spread |
 |---|---|---|
@@ -382,12 +382,12 @@ way to compare, and don't commit them. The baselines and the idle budgets are he
 ### How long each action takes
 
 `UITests/TimingTests.swift`, in the Slow plan, times the app's actions: launching it, opening a 24 MP photo to its final
-render, a step of the exposure strip and another film size to their previews, the next of eight 24 MP photos, saving a
-24 MP photo, and saving one back over the 16-bit TIFF it was opened from. The app marks each with an `OSSignposter`
-interval (`PhotoModel`'s `signposter`), which Instruments shows under Points of Interest: Open, from a photo being read
-to its final render on screen; Preview, from a change to the controls to its preview; Save, from the Save panel's Save
-to the file written. Each test measures its action five times under `measure(metrics:)`, against baselines kept and
-recorded with the cost tests' (What each action costs):
+render, a step of the exposure strip and another film size or colour engine to their previews, the next of eight 24 MP
+photos, saving a 24 MP photo, and saving one back over the 16-bit TIFF it was opened from. The app marks each with an
+`OSSignposter` interval (`PhotoModel`'s `signposter`), which Instruments shows under Points of Interest: Open, from a
+photo being read to its final render on screen; Preview, from a change to the controls to its preview; Save, from the
+Save panel's Save to the file written. Each test measures its action five times under `measure(metrics:)`, against
+baselines kept and recorded with the cost tests' (What each action costs):
 
 - the interval, from inside the app (`XCTOSSignpostMetric`), or launching to the first frame
   (`XCTApplicationLaunchMetric`);
@@ -570,5 +570,6 @@ a merge before `gate/fast` has passed on the pull request's latest commit.
 
 SpektraMac is a derivative of Spektrafilm and is licensed under the GNU GPL v3 (see [LICENSE](LICENSE)). Under
 GitHub's [terms of service](https://docs.github.com/en/site-policy/github-terms/github-terms-of-service#6-contributions-under-repository-license),
-what you contribute is licensed the same way. The film and paper profile data come from Spektrafilm under CC BY-SA
-4.0. Credit anything you bring in from elsewhere.
+what you contribute is licensed the same way. The film and paper profile data come from Spektrafilm, and
+`athanor2027_reflectance_xy_tc.npy` from [Athanor](https://github.com/alchemy-color/athanor) (commit 826272b, copied
+unchanged), both under CC BY-SA 4.0. Credit anything you bring in from elsewhere.

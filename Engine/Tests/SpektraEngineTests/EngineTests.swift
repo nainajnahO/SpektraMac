@@ -285,6 +285,7 @@ func controlsDigestLikePython(caseName: String) throws {
     controls.burnStops = 1.5
     controls.burnThreshold = 3
     controls.filmSize = .sixBySeven
+    controls.colourModel = .athanor
     let (film, paper, database) = (try Profile.load(controls.film), try Profile.load(controls.paper),
                                    try Tables.loadNeutralPrintFilters())
     var expected = Engine.parameters(for: Controls(), film: film, print: paper, database: database, mode: .full)
@@ -306,6 +307,7 @@ func controlsDigestLikePython(caseName: String) throws {
     expected.filmRender.grain.blur = 0.9
     expected.enlarger.burn = Parameters.Burn(stops: 1.5, threshold: 3)
     expected.camera.filmFormatMm = 70
+    expected.settings.rgbToRawMethod = .athanor
     #expect(Engine.parameters(for: controls, film: film, print: paper, database: database, mode: .full) == expected)
 
     // Any of the paper's contrasts away from 1 turns the morph on.
@@ -381,6 +383,7 @@ extension PhotoOpeningTests {
             ("under", { $0.exposureEV = -0.6 }), ("grain off", { $0.controls.grain = false }),
             ("halation off", { $0.controls.halation = false }), ("burn", { $0.controls.burn = true }),
             ("film size", { $0.controls.filmSize = .fourByFive }),
+            ("colour model", { $0.controls.colourModel = .athanor }),
             ("film", { $0.controls.film = "kodak_gold_200" }),
         ]
         for (name, change) in changes {
@@ -684,12 +687,15 @@ extension PhotoOpeningTests {
     controls.burnStops = 1.5
     controls.burnThreshold = 2
     controls.filmSize = .sixBySeven
+    controls.colourModel = .athanor
     let preset = try controls.preset()
     #expect(try Controls(preset: preset) == controls)
-    // 35 mm, chosen or never chosen, is no size: a look saved before there was a choice.
-    let small = controls.choosing(filmSize: .thirtyFive)
+    // 35 mm and Hanatos, chosen or never chosen, are no size and no model: a look saved before there
+    // was a choice.
+    let small = controls.choosing(filmSize: .thirtyFive).choosing(colourModel: .hanatos)
     let smallPreset = try small.preset()
     #expect(!String(decoding: smallPreset, as: UTF8.self).contains("filmSize"))
+    #expect(!String(decoding: smallPreset, as: UTF8.self).contains("colourModel"))
     #expect(try Controls(preset: smallPreset) == small)
     let text = try #require(String(data: preset, encoding: .utf8))
     #expect(text.contains("\"film\" : \"kodak_vision3_500t\""))
@@ -960,6 +966,40 @@ extension PhotoOpeningTests {
         for (size, ratio) in [(1, 2.0), (2, 120.0 / 70)] {
             let finer = deviations[size - 1] / deviations[size]
             #expect(abs(finer / ratio - 1) < 0.1, "\(FilmSize.allCases[size]): \(finer)× finer than the size before")
+        }
+    }
+
+    /// A film renders greys the same with either colour model, and colours differently: a colour
+    /// negative, a slide, a tungsten-balanced film and the two black-and-white ones. The colours are
+    /// a skin's, a leaf's and a sky's.
+    @Test(.tags(.logic)) func colourModelsDifferInColoursOnly() async throws {
+        let engine = try Engine()
+        let greys = [0.02, 0.18, 0.5, 0.9].map { SIMD3<Float>(repeating: $0) }
+        let colours: [SIMD3<Float>] = [[0.45, 0.27, 0.19], [0.09, 0.16, 0.05], [0.2, 0.33, 0.6]]
+        let side = 8
+        // A flat square of each, side by side.
+        let pixels = (0..<side).flatMap { _ in (greys + colours).flatMap { colour in
+            (0..<side).flatMap { _ in [colour.x, colour.y, colour.z] }
+        } }
+        let width = side * (greys.count + colours.count)
+        _ = try await engine.open(RGBImage(width: width, height: side, pixels: pixels).ciImage)
+        for film in ["kodak_portra_400", "fujifilm_velvia_100", "kodak_vision3_500t", "kodak_doublex", "kodak_trix"] {
+            var controls = Controls().choosing(film: film, from: engine.films)
+            (controls.grain, controls.glare, controls.halation) = (false, false, false)
+            var renders: [[Float]] = []
+            for model in ColourModel.allCases {
+                renders.append(try await engine.render(controls: controls.choosing(colourModel: model), mode: .preview).pixels)
+            }
+            /// The most the models differ in the middle of a square.
+            func difference(_ square: Int) -> Float {
+                let pixel = (width * (side / 2) + side * square + side / 2) * 3
+                return (0..<3).map { abs(renders[0][pixel + $0] - renders[1][pixel + $0]) }.max()!
+            }
+            for grey in greys.indices {
+                #expect(difference(grey) < 1e-3, "\(film), grey \(greys[grey].x): \(difference(grey))")
+            }
+            let most = colours.indices.map { difference(greys.count + $0) }.max()!
+            #expect(most > 4e-3, "\(film)'s colours: \(most)")
         }
     }
 
