@@ -22,6 +22,12 @@ enum CropShape: String, CaseIterable {
     }
 }
 
+nonisolated extension CGRect {
+    init(centre: CGPoint, size: CGSize) {
+        self.init(x: centre.x - size.width / 2, y: centre.y - size.height / 2, width: size.width, height: size.height)
+    }
+}
+
 /// All of the photo as crop mode marks a part of it: its size turned, and turned `angle` degrees
 /// to the right about its middle to straighten it. The part marked keeps inside it.
 struct StraightenedPhoto {
@@ -64,10 +70,7 @@ struct StraightenedPhoto {
         var middle = unstraightened(CGPoint(x: rect.midX, y: rect.midY))
         middle.x = min(max(middle.x, reach.width), size.width - reach.width)
         middle.y = min(max(middle.y, reach.height), size.height - reach.height)
-        let centre = straightened(middle)
-        let fitted = CGSize(width: rect.width * scale, height: rect.height * scale)
-        return CGRect(x: centre.x - fitted.width / 2, y: centre.y - fitted.height / 2,
-                      width: fitted.width, height: fitted.height)
+        return CGRect(centre: straightened(middle), size: CGSize(width: rect.width * scale, height: rect.height * scale))
     }
 
     /// How far a part of `size` reaches from its middle across and down the photo unstraightened:
@@ -170,8 +173,7 @@ struct CropOverlay: View, Animatable {
             let (corner, edge): (CGFloat, CGFloat) = (28, 16)
             let size = CGSize(width: unit.x == 0.5 ? max(0, frame.width - corner) : (unit.y == 0.5 ? edge : corner),
                               height: unit.y == 0.5 ? max(0, frame.height - corner) : (unit.x == 0.5 ? edge : corner))
-            return CGRect(x: frame.minX + frame.width * unit.x - size.width / 2,
-                          y: frame.minY + frame.height * unit.y - size.height / 2, width: size.width, height: size.height)
+            return CGRect(centre: CGPoint(x: frame.minX + frame.width * unit.x, y: frame.minY + frame.height * unit.y), size: size)
         }
     }
 

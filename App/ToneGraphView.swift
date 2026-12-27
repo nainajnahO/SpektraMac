@@ -220,7 +220,7 @@ private struct ToneCurveLayer: View {
                     context.addFilter(.shadow(color: .black.opacity(0.5), radius: 1))
                     for handle in handles {
                         guard let at = location(of: SIMD2(handle.tone, handle.print), in: plot) else { continue }
-                        context.fill(Path(ellipseIn: CGRect(x: at.x - 4.5, y: at.y - 4.5, width: 9, height: 9)),
+                        context.fill(Path(ellipseIn: CGRect(centre: at, size: CGSize(width: 9, height: 9))),
                                      with: ToneHandle(handle.kind) == active ? .style(.tint) : .color(.white))
                     }
                 }
@@ -274,16 +274,7 @@ private struct ToneCurveLayer: View {
     }
 
     private func path(of curve: ToneGraph.Curve, over tones: ClosedRange<Float> = ToneGraphView.tones, in plot: CGRect) -> Path {
-        Path { path in
-            for position in curve.points(in: tones) {
-                guard let at = location(of: position, in: plot) else { continue }
-                if path.isEmpty {
-                    path.move(to: at)
-                } else {
-                    path.addLine(to: at)
-                }
-            }
-        }
+        Path { $0.addLines(curve.points(in: tones).compactMap { location(of: $0, in: plot) }) }
     }
 
     /// The pointer's movement from `start` to `end` in tones and brightness.

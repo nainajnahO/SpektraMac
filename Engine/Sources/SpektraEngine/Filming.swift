@@ -9,19 +9,18 @@ extension GPU {
                                       boostEv: Double, boostRange: Double, protectEv: Double) -> any MTLTexture {
         precondition(boostEv >= 0 && (0...1).contains(boostRange) && protectEv >= 0)
         let maxima = device.makeBuffer(length: (input.height + 1) * 4, options: .storageModePrivate)!
-        var rows = UInt32(input.height)
         encode("row_max", on: encoder, textures: [input], grid: MTLSize(width: input.height, height: 1, depth: 1)) {
             $0.setBuffer(maxima, offset: 0, index: 0)
         }
         encode("total_max", on: encoder, textures: [], grid: MTLSize(width: 1, height: 1, depth: 1)) {
             $0.setBuffer(maxima, offset: 0, index: 0)
-            $0.setBytes(&rows, length: 4, index: 1)
+            $0.set(UInt32(input.height), at: 1)
         }
         let output = makeTexture(like: input)
-        var settings = SIMD3<Float>(Float(boostEv), Float(boostRange), Float(protectEv))
+        let settings = SIMD3<Float>(Float(boostEv), Float(boostRange), Float(protectEv))
         encode("boost_highlights", on: encoder, textures: [input, output], grid: output.size) {
             $0.setBuffer(maxima, offset: 0, index: 0)
-            $0.setBytes(&settings, length: MemoryLayout<SIMD3<Float>>.size, index: 1)
+            $0.set(settings, at: 1)
         }
         return output
     }

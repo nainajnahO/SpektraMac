@@ -8,7 +8,7 @@ import Metal
 /// luminance of a ≤256 px preview to 0.184.
 ///
 /// Runs on the CPU in f64: it reads only the preview's pixels, and the preview has to be
-/// scikit-image's `rescale(order=0)` exactly (see ``smallPreview(of:maxSize:)``).
+/// scikit-image's `rescale(order=0)` exactly (see ``smallPreview(of:)``).
 public func autoExposureEV(of image: RGBImage, colourSpace: Tables.ColourSpace, cctfDecoding: Bool) -> Double {
     let luminance = image.pixels.withUnsafeBufferPointer { pixels in
         meteredLuminance(of: Pixels(base: pixels.baseAddress!, width: image.width, height: image.height, components: 3,
@@ -78,12 +78,13 @@ func exposureEV(_ y: [Double], weights: [Double]) -> Double? {
     return ev.isFinite ? ev : nil
 }
 
-/// scikit-image `rescale(image, maxSize / longEdge, order=0, channel_axis=2)` as Spektrafilm's
+/// scikit-image `rescale(image, 256 / longEdge, order=0, channel_axis=2)` as Spektrafilm's
 /// `small_preview` calls it, in f64: a Gaussian anti-alias with σ = (factor − 1)/2 per axis
 /// (scipy `gaussian_filter`, truncate 4, `mirror` edges), then nearest-neighbour samples at
-/// `floor((o + 0.5)·n/m)`. Only the sampled pixels are filtered. Images within `maxSize` are
+/// `floor((o + 0.5)·n/m)`. Only the sampled pixels are filtered. Images within 256 px are
 /// returned unchanged. The result is RGB, row-major.
-func smallPreview(of image: Pixels, maxSize: Int = 256) -> (pixels: [Double], width: Int, height: Int) {
+func smallPreview(of image: Pixels) -> (pixels: [Double], width: Int, height: Int) {
+    let maxSize = 256
     let (width, height, components) = (image.width, image.height, image.components)
     guard max(width, height) > maxSize else {
         let rgb = (0..<(width * height)).flatMap { pixel in
