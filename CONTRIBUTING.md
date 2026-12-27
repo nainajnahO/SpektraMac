@@ -46,7 +46,7 @@ The tests run from five test plans of the shared SpektraMac scheme:
   the app's logic tests and its pictures, in `AppTests/`, under Metal's validation. About a minute and a half once
   built.
 - **Slow**, [`Slow.xctestplan`](Slow.xctestplan), for when you can leave the Mac alone: the UI tests, in `UITests/`.
-  About thirty-one minutes, and they take over the screen.
+  About forty-one minutes, and they take over the screen.
 - **Sanitizers**, [`Sanitizers.xctestplan`](Sanitizers.xctestplan), with the Slow plan: the engine's and the app's
   tests again, all but the pictures, under Address and Undefined Behavior Sanitizer (see [Runtime checks](#runtime-checks)). About three
   minutes.
@@ -82,7 +82,7 @@ them together.
 A test counts as changed when a line the branch changes since it left `origin/main` is in its function: the nearest
 `func` above the line. A change to a helper alone repeats no test.
 
-A run that hasn't finished within 20 minutes, or 40 for the Slow plan, build included, is stopped and fails: a run can
+A run that hasn't finished within 20 minutes, or 60 for the Slow plan, build included, is stopped and fails: a run can
 hang before its first test starts, where the plans' time limits don't reach, as every run did while Automation Mode
 still asked for a password.
 
@@ -294,7 +294,7 @@ that both Cancels stop a save.
 No test presses Open Recent's items and Clear Menu, as the app keeps the tests' photos out of that menu, nor the alert
 that asks before quitting during a save.
 
-They take over the screen for about thirty-two minutes, twelve and a half of them pressing every control, so
+They take over the screen for about forty-one minutes, twelve and a half of them pressing every control, so
 run them when you can leave the Mac alone. macOS lets a test drive an app only in Automation Mode, and by default turning it on
 asks for an administrator's password each time. Once, in Terminal, run this and enter your password, and after that
 the tests run unattended:

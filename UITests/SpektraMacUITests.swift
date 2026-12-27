@@ -1461,8 +1461,11 @@ final class SpektraMacUITests: XCTestCase {
             if !main.exists || !main.isHittable {
                 app.activate()
                 if !main.exists || !main.isHittable {
+                    // SpektraMac, by its first letter: with no window left, macOS can take the tiling
+                    // items out of the open menu, which moves it from under a click, onto the app behind.
                     app.menuBarItems["Window"].click()
-                    app.menuBarItems["Window"].menuItems["SpektraMac"].click()
+                    app.typeKey("s", modifierFlags: [])
+                    app.typeKey(.return, modifierFlags: [])
                     XCTAssert(main.waitForExistence(timeout: 5), "the main window back")
                 }
             }
