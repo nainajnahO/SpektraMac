@@ -71,10 +71,11 @@ struct ContentView: View {
             }
             // Return keeps the crop, as Done does, while the photo has the keyboard (#412). A ratio or
             // an angle being typed takes the first Return itself, and gives the keyboard back to the
-            // photo: a second keeps the crop.
-            .onKeyPress(.return) {
-                guard model.isCropping else { return .ignored }
-                model.endCropping()
+            // photo: a second keeps the crop. The press comes here first, before the field typed in,
+            // and is left to it. Held, the first goes on to repeat here, which keeps nothing (#482).
+            .onKeyPress(.return, phases: [.down, .repeat]) { press in
+                guard model.isCropping, focus == .canvas else { return .ignored }
+                if press.phase == .down { model.endCropping() }
                 return .handled
             }
             .modifier(CopiesFinishedPhoto())

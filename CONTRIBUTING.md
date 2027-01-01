@@ -218,7 +218,7 @@ keyboard. On the Exposure strip, ⌥→ and ⌥← must put the exposure on a ma
 say the marks. The element has the actions itself too: SwiftUI gives a view its actions only while an assistive app,
 such as VoiceOver or Full Keyboard Access, is running, so a test on a Mac without one would find none.
 They also press Return on the photo in crop mode, which keeps the crop as Done does, once a field typed in has taken a
-first Return as its own (#412).
+first Return as its own, held or not (#412, #482).
 
 ### Pictures
 

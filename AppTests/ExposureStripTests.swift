@@ -111,10 +111,11 @@ extension PhotoModelTests {
             try await until { window.firstResponder is NSText }
         }
 
-        /// Return keeps the crop, as Done does, while the photo has the keyboard. While a ratio or an
-        /// angle is typed, the field takes the first Return and gives the keyboard back to the photo, and a second
-        /// keeps the crop (#412).
-        @Test(.tags(.logic)) func returnKeepsTheCrop() async throws {
+        /// Return keeps the crop, as Done does, while the photo has the keyboard (#412). While a ratio or
+        /// an angle is typed, the first Return sets it and gives the keyboard back to the photo, with crop
+        /// mode still on, also held long enough to repeat, and a second keeps the crop (#482).
+        @Test(.tags(.logic), arguments: [CropField.ratio, .angle], [false, true])
+        func returnKeepsTheCrop(afterTypingIn field: CropField, held isHeld: Bool) async throws {
             let content = NSHostingView(rootView: ContentView().environment(model))
             content.sceneBridgingOptions = [.toolbars, .title]
             window.setContentSize(CGSize(width: 1100, height: 760))
@@ -124,24 +125,58 @@ extension PhotoModelTests {
             try await until { model.log.dropFirst(before).contains { $0.message.contains("thumbnails in") } }
 
             model.beginCropping()
-            model.straighten(to: 2)
             // The crop's fields are made once the canvas has laid out crop mode.
-            try await until { model.hasCropChanges && typingField() != nil }
-            // Custom's ratio or an angle beside a tape: each takes Return as its own.
-            let field = try #require(typingField(), "a field to type a ratio or an angle in")
-            #expect(window.makeFirstResponder(field))
-            try await until { window.firstResponder is NSText }
-            try press(.return)
-            try await until { !(window.firstResponder is NSText) }
-            #expect(model.isCropping, "the field's Return leaves crop mode as it was")
+            try await until { typingField(.ratio) != nil && typingField(.angle) != nil }
+            // To Custom's field, and from it to the angle's, each once SwiftUI has the focus there, a turn
+            // after AppKit: Custom is chosen as its field takes it, and the ratio suggested goes as it leaves.
+            let ratio = try #require(typingField(.ratio))
+            #expect(window.makeFirstResponder(ratio))
+            try await until { model.cropShape == .custom && !ratio.stringValue.isEmpty }
+            if field == .angle {
+                #expect(window.makeFirstResponder(try #require(typingField(.angle))))
+                try await until { ratio.stringValue.isEmpty }
+            }
+            // Typed again until the field keeps it: SwiftUI fills the field as it takes the focus.
+            let typed = field == .ratio ? "4:5" : "3"
+            try await until {
+                guard let editor = window.firstResponder as? NSTextView else { return false }
+                if editor.string == typed { return true }
+                editor.selectAll(nil)
+                editor.insertText(typed, replacementRange: editor.selectedRange())
+                return false
+            }
 
             try press(.return)
-            try await until { !model.isCropping }
-            // Kept once the engine has cropped the photo.
-            try await until { model.photo?.framing.angle == 2 }
+            if isHeld {
+                for _ in 1...5 {
+                    try await Task.sleep(for: .milliseconds(30))
+                    try press(.return, isARepeat: true)
+                }
+            }
+            try await until { !(window.firstResponder is NSText) }
+            // Ending, crop mode is still on until the engine has the crop.
+            try #require(model.isCropping && !model.isLeavingCropMode, "the field's Return leaves crop mode on")
+            switch field {
+            case .ratio: #expect(model.typedCropRatio == CGSize(width: 4, height: 5))
+            case .angle: #expect(model.markedFraming.angle == 3)
+            }
+
+            // Pressed until it's taken: SwiftUI has the focus on the photo a turn after the field is left.
+            try await until {
+                try press(.return)
+                return !model.isCropping
+            }
+            // Kept once the engine has cropped the photo: 640 × 800 is 4:5 of the photo's 1200 × 800.
+            switch field {
+            case .ratio: try await until { model.photo?.framing.crop?.size == CGSize(width: 640, height: 800) }
+            case .angle: try await until { model.photo?.framing.angle == 3 }
+            }
         }
 
         // MARK: Helpers
+
+        /// A field typed in, in crop mode.
+        enum CropField { case ratio, angle }
 
         /// A key as the keyboard sends it: its code, its characters, and the flags an arrow key carries.
         private enum Key {
@@ -166,14 +201,15 @@ extension PhotoModelTests {
             var flags: NSEvent.ModifierFlags { self == .return ? [] : [.numericPad, .function] }
         }
 
-        /// Presses `key` in the window as the keyboard does, with Option if `option`.
-        private func press(_ key: Key, option: Bool = false) throws {
+        /// Presses `key` in the window as the keyboard does, with Option if `option`, or
+        /// again as it's held if `isARepeat`.
+        private func press(_ key: Key, option: Bool = false, isARepeat: Bool = false) throws {
             let characters = key.characters
             let flags = option ? key.flags.union(.option) : key.flags
             let event = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags,
                                                       timestamp: ProcessInfo.processInfo.systemUptime,
                                                       windowNumber: window.windowNumber, context: nil, characters: characters,
-                                                      charactersIgnoringModifiers: characters, isARepeat: false, keyCode: key.code))
+                                                      charactersIgnoringModifiers: characters, isARepeat: isARepeat, keyCode: key.code))
             window.sendEvent(event)
         }
 
@@ -210,12 +246,12 @@ extension PhotoModelTests {
             return try #require(window.contentView.flatMap(find), "the \(title) control")
         }
 
-        /// The first field in the window that's typed in. SwiftUI names it for assistive apps on an
-        /// element of its own, not on the field's view.
-        private func typingField() -> NSTextField? {
+        /// The field for Custom's ratio, or one for the angle beside a tape, which shows a degree sign.
+        /// SwiftUI names them for assistive apps on elements of their own, not on the fields' views.
+        private func typingField(_ field: CropField) -> NSTextField? {
             func find(in view: NSView) -> NSTextField? {
-                if let field = view as? NSTextField, field.isEditable {
-                    return field
+                if let found = view as? NSTextField, found.isEditable, found.stringValue.contains("°") == (field == .angle) {
+                    return found
                 }
                 return view.subviews.lazy.compactMap(find).first
             }
@@ -242,9 +278,9 @@ extension PhotoModelTests {
             let log: [String]
         }
 
-        private func until(timeout: Duration = .seconds(30), line: Int = #line, _ condition: () -> Bool) async throws {
+        private func until(timeout: Duration = .seconds(30), line: Int = #line, _ condition: () throws -> Bool) async throws {
             let deadline = ContinuousClock.now + timeout
-            while !condition() {
+            while try !condition() {
                 guard ContinuousClock.now < deadline else { throw TimedOut(line: line, log: model.log.suffix(8).map(\.message)) }
                 try await Task.sleep(for: .milliseconds(10))
             }
