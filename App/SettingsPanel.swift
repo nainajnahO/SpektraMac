@@ -95,7 +95,7 @@ struct SettingsPanel: View {
                             .help("The area of one silver halide particle: about 0.1 µm² for ISO 100, 0.4 µm² for ISO 400.")
                     } options: {
                         ValueSlider("Softness", \.grainSoftness, of: $model.controls, step: 0.05, unit: "px")
-                            .help("The blur over the grain, in pixels of the render.")
+                            .help("The blur over the grain, in pixels of the whole photo.")
                     }
                 case .print:
                     if model.controls.scanFilm {

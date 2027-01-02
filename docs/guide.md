@@ -327,7 +327,7 @@ Grain from the film's silver halide particles. On by default.
 
 - **Size:** the area of one particle, in µm². About 0.1 µm² is like ISO 100 film, and 0.4 µm² like ISO 400.
 - **Options:**
-  - **Softness:** a blur over the grain, in pixels of the render.
+  - **Softness:** a blur over the grain, in pixels of the whole photo.
 
 ## Print
 
