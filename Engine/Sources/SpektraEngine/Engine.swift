@@ -1103,10 +1103,15 @@ public actor Engine {
         return key
     }
 
-    /// ``parameters(for:film:print:database:mode:)`` with `controls`' film and paper.
+    /// ``parameters(for:film:print:database:mode:)`` with `controls`' film and paper, and for a
+    /// reduced render, by how much the open photo is scaled down.
     private func parameters(for controls: Controls, mode: RenderMode) -> Parameters {
-        Self.parameters(for: controls, film: profiles[controls.film]!, print: profiles[controls.paper]!,
-                        database: neutralPrintFilters, mode: mode)
+        var parameters = Self.parameters(for: controls, film: profiles[controls.film]!, print: profiles[controls.paper]!,
+                                         database: neutralPrintFilters, mode: mode)
+        if case .reduced(let longSide) = mode, let full = photo?.full.texture, longSide < max(full.width, full.height) {
+            parameters.applyReducedMode(scale: Double(longSide) / Double(max(full.width, full.height)))
+        }
+        return parameters
     }
 
     /// `controls` over Spektrafilm's defaults, in the app's colour spaces, digested as

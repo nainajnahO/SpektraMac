@@ -150,7 +150,10 @@ extension PhotoOpeningTests {
         let (gpu, tables, database) = (try GPU(), try Tables.load(), try Tables.loadNeutralPrintFilters())
         for (mode, image) in [(RenderMode.full, decoded), (.preview, scaled(to: 1600)), (.reduced(longSide: 1000), scaled(to: 1000)),
                               (.thumbnail, scaled(to: 256))] {
-            let parameters = Engine.parameters(for: controls, film: film, print: paper, database: database, mode: mode)
+            var parameters = Engine.parameters(for: controls, film: film, print: paper, database: database, mode: mode)
+            if case .reduced = mode, image.width < decoded.width {
+                parameters.applyReducedMode(scale: Double(image.width) / Double(decoded.width))
+            }
             let exposureEV = autoExposureEV(of: image, colourSpace: tables.colourSpaces[parameters.io.inputColorSpace]!,
                                             cctfDecoding: parameters.io.inputCctfDecoding)
             let rendered = try await engine.render(controls: controls, exposureEV: exposureEV, mode: mode)
@@ -580,6 +583,43 @@ extension PhotoOpeningTests {
         #expect(error?.localizedDescription.contains("px on a side") == true)
         let sliver = try await engine.display(controls: Controls(), mode: .reduced(longSide: 2))
         #expect(sliver.width == 2 && sliver.height == 1)
+    }
+
+    /// The reduced render is about as sharp as the whole photo's drawn at its size, whatever the grain's
+    /// softness: a blur in pixels of the render, it left a photo at screen size blurry until it was zoomed
+    /// into (#485).
+    @Test(.tags(.logic), arguments: [0, 0.65, 1, 2, nil] as [Double?])
+    func reducedRenderIsAsSharpAsTheWholePhoto(softness: Double?) async throws {
+        // Squares of 7 px in scattered greys: detail at the reduced render's pixels, and edges.
+        let (width, height, longSide) = (2400, 1600, 1100)
+        let greys = (0..<(width / 7 + 1) * (height / 7 + 1)).map { UInt8(70 + $0 * $0 % 101) }
+        let pixels = (0..<width * height).flatMap { pixel -> [UInt8] in
+            let grey = greys[pixel / width / 7 * (width / 7 + 1) + pixel % width / 7]
+            return [grey, grey, grey, 255]
+        }
+        let engine = try Engine()
+        _ = try await engine.open(CIImage(bitmapData: Data(pixels), bytesPerRow: width * 4, size: CGSize(width: width, height: height),
+                                          format: .RGBA8, colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!))
+        var controls = Controls()
+        controls.grain = softness != nil
+        controls.grainSoftness = softness ?? controls.grainSoftness
+
+        /// How much the image, drawn at the reduced render's size, varies from pixel to pixel.
+        func detail(_ image: CGImage) throws -> Double {
+            let (width, height) = (longSide, longSide * height / width)
+            let context = try #require(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                                                 space: CGColorSpace(name: CGColorSpace.displayP3)!,
+                                                 bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            context.interpolationQuality = .high
+            context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+            let bytes = try #require(context.data).assumingMemoryBound(to: UInt8.self)
+            let squares = (0..<width * height).lazy.filter { $0 % width > 0 }
+                .map { pow(Double(bytes[$0 * 4 + 1]) - Double(bytes[$0 * 4 - 3]), 2) }
+            return (squares.reduce(0, +) / Double(width * height)).squareRoot()
+        }
+        let reduced = try detail(try await engine.display(controls: controls, mode: .reduced(longSide: longSide)))
+        let whole = try detail(try await engine.display(controls: controls, mode: .full))
+        #expect((0.8...1.25).contains(reduced / whole), "\(reduced / whole) of the whole photo's detail")
     }
 
     /// A save's render lets go of the memory it set aside for the whole photo once it's done, which

@@ -107,6 +107,21 @@ extension Parameters {
         scanner.unsharpMask = [0, 0]
     }
 
+    /// For a render of the photo scaled down by `scale` before the simulation, to look as sharp as the
+    /// whole photo's does scaled down after it (#485). The film's effects are sized in µm, so they
+    /// follow the image's size by themselves, but the grain's blur is in pixels: as set, it blurs a
+    /// smaller image more. So it's scaled with the image, and widened by what the canvas softens
+    /// the whole photo by as it scales it down: 0.55 px, measured from 30 to 90 % of the photo's size.
+    /// Without grain, the scanner's lens blurs by that.
+    public mutating func applyReducedMode(scale: Double) {
+        let canvasBlur = 0.55
+        if filmRender.grain.active {
+            filmRender.grain.blur = hypot(filmRender.grain.blur * scale, canvasBlur)
+        } else {
+            scanner.lensBlur = canvasBlur
+        }
+    }
+
     /// What a LUT can hold: `digest_params` with `debug.deactivate_spatial_effects` and
     /// `deactivate_stochastic_effects`, and no highlight boost (it scales by the image's maximum),
     /// as `debug.lut_mode` has it, nor burn (its mask depends on the pixels around). Unlike
